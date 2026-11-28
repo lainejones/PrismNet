@@ -13,7 +13,7 @@ for pair in "out/PrismNet:core port lwip/src" "out/small/PrismNet:core port lwip
             "out/bsdsocket.library:lib/bsdsocket.c lib/lib_start.S lib/support.S port/include/prismnet/pnmsg.h" \
             "out/usergroup.library:lib/usergroup.c lib/ug_start.S lib/support.S" \
             "out/PrismNetPrefs:tools/prismprefs.c tools/prefsshares_io.c tools/prefsshares_gui.c tools/prefsservices_io.c tools/prefsservices_gui.c tools/tabs.c" \
-            "out/PrismMon:tools/prismmon.c" "out/S2Devs:tools/s2devs.c" "out/ping:tools/net" "out/NetCtl:tools/net/netctl.c" "out/nslookup:tools/net" \
+            "out/PrismMon:tools/prismmon.c" "out/S2Devs:tools/s2devs.c tools/s2scan.c tools/s2scan.h" "out/ping:tools/net" "out/NetCtl:tools/net/netctl.c" "out/nslookup:tools/net" \
             "out/prismnfs-handler:tools/nfs tools/netfs" "out/ShareUnmount:tools/netfs/shareunmount.c" \
             "out/prismsmb-handler:tools/smb/smb_start.S tools/netfs/core.c tools/netfs/names.c tools/netfs/net_amiga.c tools/netfs/nbname.c tools/smb/backend.c tools/smb/smb2.c tools/smb/crypto.c tools/smb/passreq.c tools/netfs/*.h tools/smb/*.h" \
             "out/prismprint.device:printer/prismprint.c printer/start.S" "out/netpar/parallel.device:printer/prismprint.c printer/start.S" "out/PrismPrint:printer/prismprint_cli.c" "out/inetd:tools/srv/inetd.c" "out/ftpd:tools/srv/ftpd.c" "out/telnetd:tools/srv/telnetd.c" "out/httpd:tools/srv/httpd.c"\

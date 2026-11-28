@@ -228,7 +228,7 @@ $(OUT)/PrismNet.sym: $(CORE_OBJ) $(PORT_OBJ) $(OBJ)/liblwip.a $(STDIO_OBJ)
 
 # S2Devs: the installer's list and probe of loaded SANA-II drivers
 # (docs/manual/08-tools.md)
-$(OUT)/S2Devs: $(OBJ)/tools/s2devs.o $(STDIO_OBJ)
+$(OUT)/S2Devs: $(OBJ)/tools/s2devs.o $(OBJ)/tools/s2scan.o $(STDIO_OBJ)
 	@mkdir -p $(OUT)
 	$(CC) $(LDFLAGS) -s -o $@ $^
 

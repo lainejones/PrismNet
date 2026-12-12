@@ -23,9 +23,11 @@
  * (port/sanaif.c). The files come first, then the loaded ones; in each the
  * SANA-II ones first, then the ones it can't tell, then the ones that are
  * probably not SANA-II. Every file is listed; a loaded driver unless it is
- * probably not SANA-II (MAYBE lists those too). A driver that runs from a
- * board's ROM can't be read safely, and one that the emulator serves (UAE's
- * uaenet.device) has no tags in its code: both are "can't tell", so they
+ * probably not SANA-II (MAYBE lists those too; a loaded device is never
+ * marked that way now, as a device without the tags can't be told apart).
+ * A driver that runs from a board's ROM can't be read safely, one that the
+ * emulator serves (UAE's uaenet.device) has no tags in its code, and some
+ * real drivers (pi-net.device) show none: all are "can't tell", so they
  * stay on the list, and CHECK decides. The labels are the bare names, unless INFO: then each has
  * its version, and a mark when it is not sure or probably not SANA-II.
  *
@@ -45,8 +47,9 @@
  * opened but is not one (no SANA-II, or not Ethernet/SLIP/PPP/PLIP), and
  * 20 (FAIL) when OpenDevice failed.
  * SCAN returns 0 for a SANA-II driver, 5 (WARN) when it can't tell (a file
- * packed with a cruncher), 10 when it is none, and 20 when the file can't be
- * read. It can't tell the network type: only CHECK can.
+ * packed with a cruncher, or a device without the SANA-II tags: a disk
+ * driver, or a network driver that hides them), 10 when it is not a device
+ * at all, and 20 when the file can't be read. It can't tell the network type: only CHECK can.
  */
 #include <string.h>
 #include <stdio.h>
@@ -64,7 +67,7 @@
 #include "prismnet/sana2defs.h"
 #include "s2scan.h"
 
-static const char ver[] __attribute__((used)) = "$VER: S2Devs 1.1 (27.11.2026) PrismNet";
+static const char ver[] __attribute__((used)) = "$VER: S2Devs 1.2 (12.12.2026) PrismNet";
 
 #define ENVDIR   "ENV:PrismNet-Install"
 #define SLOTS    8              /* dev1..dev8: the installer's askchoice has 8 */
@@ -133,7 +136,7 @@ static void snapshot(void)
     for (n = eb->DeviceList.lh_Head; n->ln_Succ && nnames < MAXDEVS; n = n->ln_Succ) {
         const char *s = n->ln_Name;
         int i;
-        if (!s) continue;
+        if (!s || !s[0]) continue;      /* no name: nothing to put in DEVICE= */
         for (i = 0; i < NAMELEN - 1 && s[i]; i++)
             names[nnames][i] = s[i];
         names[nnames][i] = 0;
@@ -187,13 +190,16 @@ static int do_check(const char *dev, ULONG unit, int quiet)
     struct Sana2DeviceQuery q;
     char line[160];
     const char *hw;
+    /* DEVICE= may have a path: ramlib then loads the file, but the device
+     * goes into Exec's list under its bare name */
+    const char *base = (const char *)FilePart((CONST_STRPTR)dev);
     LONG err;
     int rc;
 
     envdir();
     setenv_("why", NULL);
     setenv_("info", NULL);
-    if (is_filtered(dev)) {
+    if (is_filtered(base)) {
         sprintf(line, "%s is not a network driver", dev);
         rc = RETURN_ERROR;
         goto out;
@@ -209,7 +215,9 @@ static int do_check(const char *dev, ULONG unit, int quiet)
     io->ios2_BufferManagement = buffer_tags;
     err = OpenDevice((CONST_STRPTR)dev, unit, (struct IORequest *)io, 0);
     if (err) {
-        if (!loaded(dev))
+        if (!loaded(base) && base != dev)
+            sprintf(line, "%s can't be loaded (error %ld)", dev, (long)err);
+        else if (!loaded(base))
             sprintf(line, "%s is not loaded, and DEVS: has no file of that name", dev);
         else if (err == IOERR_OPENFAIL)
             sprintf(line, "%s has no unit %lu (or its card is not there)", dev, (unsigned long)unit);
@@ -376,7 +384,7 @@ static int mem_scan(struct ent *e)
     struct Resident *rt = NULL;
     ULONG lo = 0xFFFFFFFFUL, hi = 0, a, stop, end, len;
     char rn[NAMELEN];
-    int i, ok = S2SCAN_UNSURE, whole;
+    int i, ok = S2SCAN_UNSURE;
 
     Forbid();
     d = (struct Library *)FindName(&eb->DeviceList, (CONST_STRPTR)e->name);
@@ -403,11 +411,12 @@ static int mem_scan(struct ent *e)
     }
     if (!rt) goto out;
     end = (ULONG)rt->rt_EndSkip;
-    whole = end > hi && end - (ULONG)rt <= MEMSPAN;    /* the module says where it ends */
-    if (!whole) end = hi + 32768;
+    if (end <= hi || end - (ULONG)rt > MEMSPAN)         /* the module doesn't say where it ends */
+        end = hi + 32768;
     len = readable_len((ULONG)rt, end - (ULONG)rt < MEMSPAN ? end - (ULONG)rt : MEMSPAN);
+    /* without the tags it can't tell, as SCAN: some network drivers keep
+     * them out of sight (pi-net.device) */
     if (s2scan_tags((const unsigned char *)rt, len) & S2SCAN_BUFTAGS) ok = S2SCAN_YES;
-    else if (whole && len == end - (ULONG)rt) ok = S2SCAN_NO;
 out:
     Permit();
     return ok;
@@ -482,7 +491,7 @@ static void make_label(const struct ent *e, char *out, int info)
 
 static int do_list(int all, int maybe, int info)
 {
-    char key[12], label[LABELLEN], num[8];
+    char key[20], label[LABELLEN], num[12];
     int i, rank, slot = 0, total = 0, best = 0;
 
     nents = 0;

@@ -9,8 +9,10 @@
  *  2. the SANA-II buffer management tags (S2_CopyToBuff = TAG_USER+0xB0001
  *     ...): every SANA-II driver reads them from ios2_BufferManagement at
  *     OpenDevice. They are found as immediates or table entries, or negated
- *     (gcc turns a switch on them into an add of the negative value).
- * A device that has both is a SANA-II driver. A file packed with a cruncher
+ *     (gcc turns a switch on them into an add of the negative value), or
+ *     as cmp.w #$800B,Dn for the high word alone (older assembler drivers).
+ * A device that has both is a SANA-II driver; a device without the tags
+ * can't be told apart (some drivers keep them out of sight). A file packed with a cruncher
  * shows neither (only the decruncher is readable), so "no RomTag" means
  * "can't tell", not "no".
  */
@@ -236,11 +238,31 @@ static int find_romtag(int want, int *h, unsigned long *off)
     return -1;
 }
 
+/* cmp.w #imm,Dn or cmpi.w #imm,Dn at d: the immediate, or -1 */
+static long cmpw_imm(const unsigned char *d)
+{
+    unsigned w = g16(d);
+    if ((w & 0xF1FF) == 0xB07C || (w & 0xFFF8) == 0x0C40) return (long)g16(d + 2);
+    return -1;
+}
+
+#define CMPW_AHEAD 48           /* how far after the high word the low words are looked for */
+
 unsigned s2scan_tags(const unsigned char *d, unsigned long len)
 {
     unsigned mask = 0;
-    unsigned long o, v;
+    unsigned long o, v, k;
     for (o = 0; o + 4 <= len; o += 2) {
+        /* Older drivers (slip.device 37.4) test a tag in halves: the high
+         * word with cmp.w #$800B,Dn, then the low word on its own, so the
+         * long never shows up. The low words follow close behind. */
+        if (cmpw_imm(d + o) == (long)(S2_DUMMY >> 16)) {
+            mask |= S2SCAN_HIWORD;
+            for (k = o + 4; k + 4 <= len && k < o + 4 + CMPW_AHEAD; k += 2) {
+                long n = cmpw_imm(d + k);
+                if (n >= 1 && n <= S2_LAST) mask |= 1u << n;
+            }
+        }
         v = g32(d + o);
         if (v - S2_DUMMY - 1 >= S2_LAST)
             v = (~v + 1) & 0xFFFFFFFFUL;        /* the negated tag, as 32 bits */
@@ -300,8 +322,10 @@ int s2scan(const unsigned char *buf, unsigned long len, struct s2scan *r)
         return S2SCAN_NO;
     }
     if (!(r->tags & S2SCAN_BUFTAGS)) {
-        strcpy(r->why, "a device, but not a SANA-II driver (no buffer management tags)");
-        return S2SCAN_NO;
+        /* disk and serial drivers look like this, but so do some network
+         * drivers that keep the tags where they can't be seen (pi-net.device) */
+        strcpy(r->why, "a device, but no SANA-II buffer tags found: can't tell");
+        return S2SCAN_UNSURE;
     }
     return S2SCAN_YES;
 }

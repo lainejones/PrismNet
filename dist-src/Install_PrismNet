@@ -499,7 +499,7 @@
                     (set use (askbool (prompt (cat (if (= cok "5")
                                                        (cat "PrismNet can't tell whether " cand
                                                             " is a SANA-II network driver: it may "
-                                                            "be packed.")
+                                                            "be packed, or an older driver.")
                                                        (cat cand " is probably not a SANA-II "
                                                             "network driver: it looks like a disk "
                                                             "or other driver."))
@@ -546,13 +546,19 @@
                    "Copy your card's SANA-II driver to DEVS:Networks and run the installer again."))
         ; read from the file whether it is a SANA-II driver (S2Devs SCAN opens nothing)
         (if (exists "C/S2Devs" (noreq))
-            (if (= 10 (run (cat "C/S2Devs SCAN=\"" dev "\" QUIET") (safe)))
-                (if (not (askbool (prompt (cat (fileonly dev) " is probably not a SANA-II network driver:\n\n"
+          (
+            (set scanrc (run (cat "C/S2Devs SCAN=\"" dev "\" QUIET") (safe)))
+            ; 10: not a device; 5: can't tell (packed, or a device without the SANA-II tags)
+            (if (or (= scanrc 10) (= scanrc 5))
+                (if (not (askbool (prompt (cat (fileonly dev)
+                                               (if (= scanrc 5) ": PrismNet can't tell whether it is a SANA-II network driver:\n\n"
+                                                             " is probably not a SANA-II network driver:\n\n")
                                                (getenv "PrismNet-Install/why") "\n\nUse it anyway?"))
                                   (help "PrismNet works only with your network card's SANA-II driver.")
                                   (choices "Use it" "Stop here") (default 1)))
                     (exit "PrismNet is not set up yet: it needs your network card's SANA-II driver."
-                          (quiet)))))
+                          (quiet))))
+          ))
         (if (patmatch "DEVS:Networks/#?" dev) (set dev (fileonly dev)))
         ; a driver picked outside DEVS:Networks is copied there, so PrismNet finds it by name
         (if (<> dev (fileonly dev))

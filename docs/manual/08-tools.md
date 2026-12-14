@@ -67,6 +67,49 @@ NetCtl uses Roadshow's configuration calls, so it should also work with
 Roadshow (not yet tried there). In a script, a value that is still an unset
 `${variable}` counts as not given.
 
+## S2Devs
+
+```
+S2Devs LIST [MAYBE] [INFO] [ALL]
+S2Devs CHECK DEVICE=driver [UNIT=n] [QUIET]
+S2Devs SCAN=file [QUIET]
+```
+
+The installer's helper for choosing the network driver. `LIST` shows the
+drivers to choose from: the files in `DEVS:Networks` and the drivers that
+are already loaded without a file there, such as one a card brings in its
+boot ROM. It opens none of them: it reads each file as `SCAN` does, and a
+loaded driver where it is in memory. It lists every file, the SANA-II
+drivers first, and then the loaded drivers, marked `(rom)`: they have no
+file. A device without the SANA-II buffer tags (a disk controller's
+driver, but also some network drivers such as `pi-net.device`) can't be
+told apart, so it is listed as not sure, after the SANA-II ones. One that
+runs from a card's ROM, or one the emulator provides (`uaenet.device`),
+can't be read: it is listed too, and `CHECK` tells when it is chosen. `INFO`
+adds each driver's version, and a mark (`not sure it is SANA-II`,
+`probably not SANA-II`) where it applies. It leaves out loaded devices
+that are never network drivers (`trackdisk.device`, `scsi.device`, ...);
+`ALL` keeps them. `CHECK` opens that one driver and unit (`DEVICE` may
+have a path, as `OpenDevice` allows), asks what it is
+and closes it again: `Ethernet, MTU 1500, 48-bit address`, or why PrismNet
+can't use it. It returns 0 for a driver PrismNet can use, 10 when the device
+opened but isn't one, and 20 when it didn't open. A device that accepts
+the query without filling it in (a disk controller takes the same command
+number as `TD_MOTOR`) counts as not SANA-II.
+
+`SCAN` reads a driver file, such as `SCAN=DEVS:Networks/a2065.device`, and
+tells from its bytes alone whether it is a SANA-II driver: it loads and
+opens nothing. It looks for the device's header and for the SANA-II buffer
+tags every driver reads when it is opened (older drivers test them in
+halves, `cmp.w #$800B`, which counts too). It returns 0 for a SANA-II
+driver, 5 when it can't tell (a file packed with a cruncher, or a device
+without the tags: a disk or serial driver, or a network driver that hides
+them), 10 when it is not a device at all (a library, an AmigaOS 4 driver)
+and 20 when the file can't be read. It can't tell which network the driver is
+for: only `CHECK` can.
+
+All three also leave their answers in `ENV:PrismNet-Install/`.
+
 ## SMBShares
 
 ```

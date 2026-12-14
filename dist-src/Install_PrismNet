@@ -117,6 +117,8 @@
     (if (exists "C:PrismNetUpdate" (noreq)) (delete "C:PrismNetUpdate"))
     (if (exists "C:NetCtl" (noreq))
         (if (= 0 (run "Search >NIL: C:NetCtl \"PrismNet\"" (safe))) (delete "C:NetCtl")))
+    (if (exists "C:S2Devs" (noreq))
+        (if (= 0 (run "Search >NIL: C:S2Devs \"PrismNet\"" (safe))) (delete "C:S2Devs")))
     (if (exists "SYS:Storage/OpenVPN" (noreq))
         (run "Delete >NIL: SYS:Storage/OpenVPN SYS:Storage/OpenVPN.info ALL QUIET"))
     ; network tools: delete only PrismNet's, then put back another stack's
@@ -409,8 +411,115 @@
     (set firstdev "")
     (foreach "DEVS:Networks" "#?.device"
         (if (= firstdev "") (set firstdev @each-name)))
+    ; the drivers to choose from: S2Devs LIST reads the files in DEVS:Networks
+    ; and the loaded drivers that have no file there (a card's boot ROM brings
+    ; its own, like PicoZorro's): every file, SANA-II first, then the loaded
+    ; drivers, "(rom)", but not those that are probably not SANA-II. (LIST
+    ; MAYBE INFO would offer those too, with versions and marks.) It opens
+    ; nothing; a loaded one the user picks is then tried with S2Devs CHECK
+    ; (docs/manual/08-tools.md). Its answers are in ENV:PrismNet-Install/.
+    (set nlist 0)
+    (if (exists "C/S2Devs" (noreq))
+        (if (= 0 (run "C/S2Devs LIST >NIL:" (safe)))
+            (set nlist (+ 0 (getenv "PrismNet-Install/count")))))
+    (set dev "")
+    (set picking (> nlist 0))
+    (while picking
+      (
+        ; One askchoice per count: OS 3.1's Installer 43.3 shows an empty
+        ; choice as a blank button (3.1.4's 45.6 hides it). Choice n-1 is
+        ; slot n, the last one is "another driver". The default (what Novice
+        ; takes) is the first driver, unless it is probably not SANA-II.
+        (set pk_prompt "Which network driver should PrismNet use?")
+        (set pk_help (cat "The drivers in DEVS:Networks, then (rom) the network drivers that "
+                          "are already loaded without a file there: a card can bring its "
+                          "driver in its boot ROM.\n\n"
+                          "A loaded driver you choose is opened once, to ask it what it is. "
+                          "Choose the last one to pick a driver file yourself."))
+        (set pk_other (if (= firstdev "") "Another driver: copy one to DEVS:Networks"
+                                          "Another driver file"))
+        (set pk_def (if (= "1" (getenv "PrismNet-Install/best")) 0 nlist))
+        ; only the slots S2Devs filled: Installer 43.3's getenv stops the
+        ; script on a variable that is not there
+        (set d1 "") (set d2 "") (set d3 "") (set d4 "") (set d5 "") (set d6 "") (set d7 "") (set d8 "")
+        (if (>= nlist 1) (set d1 (getenv "PrismNet-Install/label1")))
+        (if (>= nlist 2) (set d2 (getenv "PrismNet-Install/label2")))
+        (if (>= nlist 3) (set d3 (getenv "PrismNet-Install/label3")))
+        (if (>= nlist 4) (set d4 (getenv "PrismNet-Install/label4")))
+        (if (>= nlist 5) (set d5 (getenv "PrismNet-Install/label5")))
+        (if (>= nlist 6) (set d6 (getenv "PrismNet-Install/label6")))
+        (if (>= nlist 7) (set d7 (getenv "PrismNet-Install/label7")))
+        (if (>= nlist 8) (set d8 (getenv "PrismNet-Install/label8")))
+        (set pick nlist)
+        (if (= nlist 1) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 pk_other) (default pk_def))))
+        (if (= nlist 2) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 pk_other) (default pk_def))))
+        (if (= nlist 3) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 pk_other) (default pk_def))))
+        (if (= nlist 4) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 d4 pk_other) (default pk_def))))
+        (if (= nlist 5) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 d4 d5 pk_other) (default pk_def))))
+        (if (= nlist 6) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 d4 d5 d6 pk_other) (default pk_def))))
+        (if (= nlist 7) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 d4 d5 d6 d7 pk_other) (default pk_def))))
+        (if (= nlist 8) (set pick (askchoice (prompt pk_prompt) (help pk_help) (choices d1 d2 d3 d4 d5 d6 d7 d8 pk_other) (default pk_def))))
+        (if (>= pick nlist)
+            (set picking 0)
+          (
+            (set cand (getenv (cat "PrismNet-Install/dev" (+ pick 1))))
+            (set cfrom (getenv (cat "PrismNet-Install/from" (+ pick 1))))
+            (set cok (getenv (cat "PrismNet-Install/ok" (+ pick 1))))
+            (if (= cfrom "loaded")
+              (
+                (set unit (asknumber (prompt (cat "Which unit of " cand "?"))
+                                     (help "0 unless you have several cards on one driver.")
+                                     (range 0 15) (default 0)))
+                (working (cat "Asking " cand " what it is"))
+                (if (= 0 (run (cat "C/S2Devs CHECK QUIET DEVICE=\"" cand "\" UNIT=" unit) (safe)))
+                    (if (askbool (prompt (cat cand " unit " unit " is a network driver:\n"
+                                              (getenv "PrismNet-Install/info") "\n\n"
+                                              "PrismNet opens it by its name, the one that is "
+                                              "loaded. Nothing is copied to DEVS:Networks."))
+                                 (help "Choose another to go back to the list.")
+                                 (choices "Use it" "Choose another") (default 1))
+                        ((set dev cand) (set picking 0)))
+                  (
+                    (set why (getenv "PrismNet-Install/why"))
+                    ; Novice takes the default: not the list again, or it would ask forever
+                    (set again (askchoice (prompt (cat "PrismNet can't use this driver:\n\n" why))
+                                          (help "Choose again to pick another driver or unit.")
+                                          (choices "Choose again" "Use a driver file instead" "Stop here")
+                                          (default (if (= @user-level 0) 1 0))))
+                    (if (= again 1) (set picking 0))
+                    (if (= again 2)
+                        (exit "PrismNet is not set up yet: it needs your network card's SANA-II driver."
+                              (quiet)))
+                  ))
+              )
+              (
+                ; a file in DEVS:Networks: SANA-II, or the user says so
+                (set use 1)
+                (if (<> cok "0")
+                    (set use (askbool (prompt (cat (if (= cok "5")
+                                                       (cat "PrismNet can't tell whether " cand
+                                                            " is a SANA-II network driver: it may "
+                                                            "be packed, or an older driver.")
+                                                       (cat cand " is probably not a SANA-II "
+                                                            "network driver: it looks like a disk "
+                                                            "or other driver."))
+                                                   "\n\nUse it anyway?"))
+                                      (help "PrismNet works only with your network card's SANA-II driver.")
+                                      (choices "Use it" "Choose another")
+                                      (default (if (= cok "5") 1 0)))))
+                (if use
+                  (
+                    (set unit (asknumber (prompt (cat "Which unit of " cand "?"))
+                                         (help "0 unless you have several cards on one driver.")
+                                         (range 0 15) (default 0)))
+                    (set dev cand)
+                    (set picking 0)
+                  ))
+              ))
+          ))
+      ))
     ; no driver there yet (AmigaOS comes without network drivers): offer to copy one in
-    (if (= firstdev "")
+    (if (and (= dev "") (= firstdev ""))
         (if (= 1 (askchoice (prompt "DEVS:Networks has no network driver yet.\n\n"
                                     "PrismNet reaches the network through your card's SANA-II "
                                     "driver. AmigaOS comes without network drivers; the driver "
@@ -423,27 +532,46 @@
             (exit "PrismNet is not set up yet: it needs your network card's SANA-II driver.\n\n"
                   "Copy the driver to DEVS:Networks and run the installer again."
                   (quiet))))
-    (set dev (askfile (prompt (if (= firstdev "")
-                                  "Choose your network card's SANA-II driver to copy to DEVS:Networks."
-                                  "Choose the SANA-II driver of your network card\n(normally in DEVS:Networks)."))
-                      (help "For example cnet.device for many PCMCIA cards, x-surf.device for "
-                            "the X-Surf, scsidayna.device for the DaynaPORT.")
-                      (default (if (= firstdev "") "SYS:" (tackon "DEVS:Networks" firstdev)))))
-    (if (patmatch "DEVS:Networks/#?" dev) (set dev (fileonly dev)))
-    (if (or (= dev "") (not (patmatch "#?.device" dev)))
-        (abort "No network driver was chosen.\n\n"
-               "Copy your card's SANA-II driver to DEVS:Networks and run the installer again."))
-    ; a driver picked outside DEVS:Networks is copied there, so PrismNet finds it by name
-    (if (<> dev (fileonly dev))
+    ; a driver file (none of the loaded ones was chosen)
+    (if (= dev "")
       (
-        (if (not (exists (tackon "DEVS:Networks" (fileonly dev)) (noreq)))
-            (copyfiles (prompt (cat "Copying " (fileonly dev) " to DEVS:Networks"))
-                       (help @copyfiles-help)
-                       (source dev) (dest "DEVS:Networks") (nogauge)))
-        (set dev (fileonly dev))))
-    (set unit (asknumber (prompt (cat "Which unit of " dev "?"))
-                         (help "0 unless you have several cards on one driver.")
-                         (range 0 15) (default 0)))
+        (set dev (askfile (prompt (if (= firstdev "")
+                                      "Choose your network card's SANA-II driver to copy to DEVS:Networks."
+                                      "Choose the SANA-II driver of your network card\n(normally in DEVS:Networks)."))
+                          (help "For example cnet.device for many PCMCIA cards, x-surf.device for "
+                                "the X-Surf, scsidayna.device for the DaynaPORT.")
+                          (default (if (= firstdev "") "SYS:" (tackon "DEVS:Networks" firstdev)))))
+        (if (or (= dev "") (not (patmatch "#?.device" dev)))
+            (abort "No network driver was chosen.\n\n"
+                   "Copy your card's SANA-II driver to DEVS:Networks and run the installer again."))
+        ; read from the file whether it is a SANA-II driver (S2Devs SCAN opens nothing)
+        (if (exists "C/S2Devs" (noreq))
+          (
+            (set scanrc (run (cat "C/S2Devs SCAN=\"" dev "\" QUIET") (safe)))
+            ; 10: not a device; 5: can't tell (packed, or a device without the SANA-II tags)
+            (if (or (= scanrc 10) (= scanrc 5))
+                (if (not (askbool (prompt (cat (fileonly dev)
+                                               (if (= scanrc 5) ": PrismNet can't tell whether it is a SANA-II network driver:\n\n"
+                                                             " is probably not a SANA-II network driver:\n\n")
+                                               (getenv "PrismNet-Install/why") "\n\nUse it anyway?"))
+                                  (help "PrismNet works only with your network card's SANA-II driver.")
+                                  (choices "Use it" "Stop here") (default 1)))
+                    (exit "PrismNet is not set up yet: it needs your network card's SANA-II driver."
+                          (quiet))))
+          ))
+        (if (patmatch "DEVS:Networks/#?" dev) (set dev (fileonly dev)))
+        ; a driver picked outside DEVS:Networks is copied there, so PrismNet finds it by name
+        (if (<> dev (fileonly dev))
+          (
+            (if (not (exists (tackon "DEVS:Networks" (fileonly dev)) (noreq)))
+                (copyfiles (prompt (cat "Copying " (fileonly dev) " to DEVS:Networks"))
+                           (help @copyfiles-help)
+                           (source dev) (dest "DEVS:Networks") (nogauge)))
+            (set dev (fileonly dev))))
+        (set unit (asknumber (prompt (cat "Which unit of " dev "?"))
+                             (help "0 unless you have several cards on one driver.")
+                             (range 0 15) (default 0)))
+      ))
     (set static (askchoice (prompt "How does this Amiga get its network address?")
                            (help "DHCP: from your router - the usual choice.\n"
                                  "Fixed address: you type the address, netmask, gateway and DNS server.")
@@ -515,6 +643,12 @@
 ; NetCtl: interfaces, routes and name servers from scripts (the OpenVPN hooks use it)
 (copyfiles (source "C") (dest "C:") (choices "NetCtl") (nogauge))
 (run "Protect >NIL: C:NetCtl +e")
+; S2Devs: lists loaded SANA-II drivers and checks one (what this installer asks)
+(if (exists "C/S2Devs" (noreq))
+  (
+    (copyfiles (source "C") (dest "C:") (choices "S2Devs") (nogauge))
+    (run "Protect >NIL: C:S2Devs +e")
+  ))
 ; the AmiOpenVPN scripts (manual, chapter VPN): the user copies them to OPENVPN:
 ; a drawer made here gets this Workbench's own drawer icon (ENV:Sys/def_drawer.info)
 (if (not (exists "SYS:Storage/OpenVPN" (noreq))) (makedir "SYS:Storage/OpenVPN" (infos)))

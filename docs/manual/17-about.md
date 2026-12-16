@@ -19,6 +19,10 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.21** (2026-12-17): A network driver that isn't ready when PrismNet
+  starts, such as a USB WiFi adapter's, no longer leaves its interface out
+  until the next restart. PrismNet waits for the driver and brings the
+  interface up by itself; `PrismNet STATUS` shows what it is waiting for.
 - **1.0.20** (2026-12-16): An Amiga whose network comes up after PrismNet,
   such as WiFi that is still connecting or a cable plugged in later, gets
   its address by DHCP sooner. PrismNet waited longer after each unanswered

@@ -1,5 +1,5 @@
 PrismNet pre-deploy gate: PASSED
-date 2026-12-16 14:20, commit 1fd396c (+ uncommitted changes), existing out/, machine "PrismNet test"
+date 2026-12-16 15:20, commit 0375f6c (+ uncommitted changes), fresh build, machine "PrismNet test"
 
 test        result  notes
 ----------  ------  -----

@@ -19,6 +19,10 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.20** (2026-12-16): An Amiga whose network comes up after PrismNet,
+  such as WiFi that is still connecting or a cable plugged in later, gets
+  its address by DHCP sooner. PrismNet waited longer after each unanswered
+  request, up to a minute; it now asks again every 8 seconds at most.
 - **1.0.19** (2026-12-15): Two connections on the same network, such as a
   network card and a USB WiFi adapter: PrismNet sent all local traffic
   through the one that came up last, even when that was the slow one. It

@@ -1,0 +1,4 @@
+# a second interface on the SAME subnet that leads nowhere (SLIP on an
+# unconnected serial port); it comes up last, like a WiFi stick does
+DEVICE=serial.device UNIT=0 BAUD=115200
+ADDRESS=10.0.2.99 NETMASK=255.255.255.0

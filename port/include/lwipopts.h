@@ -167,10 +167,11 @@ void pn_sntp_set(unsigned long sec, unsigned long us);   /* core/core.c */
 /* Unpredictable initial sequence numbers (lwIP's default is a plain counter). */
 #define LWIP_HOOK_FILENAME          "prismnet/lwiphooks.h"
 #define LWIP_HOOK_TCP_ISN(lip, lport, rip, rport) prismnet_tcp_isn(lip, lport, rip, rport)
-/* Static routes from ENV:PrismNet/routes (ROUTE lines). */
-#define LWIP_HOOK_IP4_ROUTE(dest)               pn_route_netif(dest)
+/* Static routes from ENV:PrismNet/routes (ROUTE lines), and a socket's own
+ * interface when two are on the same subnet. */
+#define LWIP_HOOK_IP4_ROUTE_SRC(src, dest)      pn_route_netif_src(src, dest)
 #define LWIP_HOOK_ETHARP_GET_GW(netif, dest)    pn_route_gw(netif, dest)
-/* PrismNet's own: a static route more specific than an interface's subnet */
+/* PrismNet's own: which interface's subnet, or a static route more specific */
 #define PN_HOOK_IP4_ROUTE_FIRST(dest)           pn_route_netif_first(dest)
 #define PN_HOOK_ETHARP_GW_ONLINK(netif, dest)   pn_route_gw_onlink(netif, dest)
 

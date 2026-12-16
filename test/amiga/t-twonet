@@ -1,0 +1,18 @@
+; Two interfaces on one subnet (the A4000's ZZ9000 and USB WiFi, 2026-12-15):
+; LAN traffic belongs on the default route's interface, not on the one that
+; came up last. zz1 leads nowhere, so the ping fails if it is picked.
+FailAt 21
+MakeDir >NIL: ENV:PrismNet
+MakeDir >NIL: ENV:PrismNet/interfaces
+Copy DH0:PrismNet/cfg/twonet ENV:PrismNet ALL QUIET
+C:PrismNet START >DH0:PrismNet/twonet.log
+DH0:PrismNet/net/ping 10.0.2.2 COUNT=3 >>DH0:PrismNet/twonet.log
+If WARN
+  Echo "twonet ping -> FAIL" >>DH0:PrismNet/twonet.log
+Else
+  Echo "twonet ping -> PASS" >>DH0:PrismNet/twonet.log
+EndIf
+DH0:PrismNet/iftest >>DH0:PrismNet/twonet.log
+C:PrismNet STATUS >>DH0:PrismNet/twonet.log
+C:PrismNet LOG >>DH0:PrismNet/twonet.log
+C:PrismNet STOP >>DH0:PrismNet/twonet.log

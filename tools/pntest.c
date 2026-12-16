@@ -522,7 +522,8 @@ void pn_assert_fail(const char *msg, const char *file, int line)
 }
 
 /* liblwip calls the core's static-route hooks; pntest has no routes. */
-struct netif *pn_route_netif(const ip4_addr_t *dest) { (void)dest; return NULL; }
+struct netif *pn_route_netif_src(const ip4_addr_t *src, const ip4_addr_t *dest)
+{ (void)src; (void)dest; return NULL; }
 const ip4_addr_t *pn_route_gw(struct netif *netif, const ip4_addr_t *dest)
 {
     (void)netif; (void)dest;

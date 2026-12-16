@@ -1278,8 +1278,8 @@ static int route_lookup(const ip4_addr_t *dest, struct netif *netif, struct neti
     return best;
 }
 
-/* LWIP_HOOK_IP4_ROUTE: lwIP asks only after no interface's subnet matched. */
-struct netif *pn_route_netif(const ip4_addr_t *dest)
+/* The static route's interface for a destination on no interface's subnet. */
+static struct netif *static_route_netif(const ip4_addr_t *dest)
 {
     struct netif *via = NULL;
     return route_lookup(dest, NULL, &via) >= 0 ? via : NULL;
@@ -1292,30 +1292,47 @@ const ip4_addr_t *pn_route_gw(struct netif *netif, const ip4_addr_t *dest)
     return i >= 0 ? &route_gw[i] : NULL;
 }
 
-/* The prefix length of the longest interface subnet that holds dest (a
- * point-to-point peer counts as /32); -1 = on no interface's subnet. */
-static int connected_bits(const ip4_addr_t *dest)
-{
-    int k, best = -1;
+#define OWN_ADDRESS 33                  /* more specific than any subnet or route */
 
+/* How well interface n's subnet matches dest: its prefix length, 32 for a
+ * point-to-point peer, OWN_ADDRESS for n's own address, -1 = not at all. */
+static int subnet_bits(const struct PnIface *pi, const ip4_addr_t *dest)
+{
+    const struct netif *n = &pi->s.netif;
+    int bits = 0;
+    ULONG m;
+
+    if (!netif_is_up(n) || !netif_is_link_up(n) || ip4_addr_isany_val(*netif_ip4_addr(n)))
+        return -1;
+    if (ip4_addr_eq(dest, netif_ip4_addr(n)))
+        return OWN_ADDRESS;
+    if (pi->s.p2p && ip4_addr_eq(dest, netif_ip4_gw(n)))
+        return 32;
+    if (!ip4_addr_net_eq(dest, netif_ip4_addr(n), netif_ip4_netmask(n)))
+        return -1;
+    for (m = PP_NTOHL(ip4_addr_get_u32(netif_ip4_netmask(n))); m & 0x80000000UL; m <<= 1)
+        bits++;
+    return bits;
+}
+
+/* The interface whose subnet holds dest: the longest prefix, and of equals
+ * (a wired card and a WiFi stick on one LAN) the one with the default route,
+ * else the first. NULL = on no interface's subnet; *best its prefix or -1. */
+static struct netif *subnet_netif(const ip4_addr_t *dest, int *best)
+{
+    struct netif *found = NULL;
+    int k;
+
+    *best = -1;
     for (k = 0; k < nifs; k++) {
         struct netif *n = &ifs[k].s.netif;
-        int bits = 0;
-        ULONG m;
-        if (!netif_is_up(n) || !netif_is_link_up(n) || ip4_addr_isany_val(*netif_ip4_addr(n)))
-            continue;
-        if (ifs[k].s.p2p && ip4_addr_eq(dest, netif_ip4_gw(n))) {
-            bits = 32;
-        } else if (ip4_addr_net_eq(dest, netif_ip4_addr(n), netif_ip4_netmask(n))) {
-            for (m = PP_NTOHL(ip4_addr_get_u32(netif_ip4_netmask(n))); m & 0x80000000UL; m <<= 1)
-                bits++;
-        } else {
-            continue;
+        int bits = subnet_bits(&ifs[k], dest);
+        if (bits > *best || (bits >= 0 && bits == *best && n == netif_default)) {
+            *best = bits;
+            found = n;
         }
-        if (bits > best)
-            best = bits;
     }
-    return best;
+    return found;
 }
 
 /* A static route that beats the interface subnets for dest: one with a
@@ -1323,19 +1340,45 @@ static int connected_bits(const ip4_addr_t *dest)
  * the LAN through another gateway). -1 = none, the subnet decides. */
 static int route_over_subnet(const ip4_addr_t *dest, struct netif *netif, struct netif **via)
 {
-    int c = connected_bits(dest), i;
+    int c, i;
 
-    if (c < 0 || !nroutes)           /* on no subnet: the ordinary lookup */
+    if (!nroutes || !subnet_netif(dest, &c))    /* on no subnet: the ordinary lookup */
         return -1;
     i = route_lookup(dest, netif, via);
     return i >= 0 && routes[i].bits > c ? i : -1;
 }
 
-/* PN_HOOK_IP4_ROUTE_FIRST: lwIP asks before it looks at the subnets. */
+/* PN_HOOK_IP4_ROUTE_FIRST: lwIP asks before it looks at the subnets. Its own
+ * search takes the first match in its list, and that is the interface added
+ * last: a WiFi stick took all LAN traffic from the wired card (2026-12-15). */
 struct netif *pn_route_netif_first(const ip4_addr_t *dest)
 {
     struct netif *via = NULL;
-    return route_over_subnet(dest, NULL, &via) >= 0 ? via : NULL;
+    int bits;
+
+    if (route_over_subnet(dest, NULL, &via) >= 0)
+        return via;
+    return nifs > 1 ? subnet_netif(dest, &bits) : NULL;
+}
+
+/* LWIP_HOOK_IP4_ROUTE_SRC. src NULL: lwIP found no interface's subnet for
+ * dest, so ask the static routes. Else lwIP asks before anything else, with
+ * the address the packet is from: a socket on one interface's address keeps
+ * to that interface when dest is as near there as anywhere, so an answer
+ * leaves the way the question came. NULL = route by destination. */
+struct netif *pn_route_netif_src(const ip4_addr_t *src, const ip4_addr_t *dest)
+{
+    int k, best;
+
+    if (!src)
+        return static_route_netif(dest);
+    if (nifs < 2 || ip4_addr_isany_val(*src) || route_over_subnet(dest, NULL, NULL) >= 0)
+        return NULL;
+    for (k = 0; k < nifs; k++)
+        if (ip4_addr_eq(src, netif_ip4_addr(&ifs[k].s.netif)))
+            return subnet_netif(dest, &best) && subnet_bits(&ifs[k], dest) == best
+                 ? &ifs[k].s.netif : NULL;
+    return NULL;
 }
 
 /* PN_HOOK_ETHARP_GW_ONLINK: the next hop for a destination on netif's own
@@ -1365,7 +1408,7 @@ BOOL core_have_route(ULONG dest)
             ip4_addr_eq(&d, netif_ip4_addr(n)))
             return TRUE;
     }
-    if (pn_route_netif(&d))
+    if (static_route_netif(&d))
         return TRUE;
     if (!netif_default || !netif_is_up(netif_default))
         return FALSE;

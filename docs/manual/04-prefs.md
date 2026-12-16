@@ -53,6 +53,11 @@ network with more than one router. The most specific route wins, as on any
 other system: a route to one address on your own network (say a single PC
 reached through another gateway) is used ahead of the network itself.
 
+With two interfaces on the same network (a network card and a WiFi adapter,
+say), traffic for that network uses the one with the default route, marked
+in `PrismNet STATUS`. A connection made to the other one's address is
+answered on that one.
+
 **Edit hosts...** opens the hosts list in your editor (the `EDITOR`
 variable, else `C:Ed`): names for addresses, checked before DNS. You edit a
 copy (`T:PrismNetPrefs.hosts`): **Use** or **Save** puts it in

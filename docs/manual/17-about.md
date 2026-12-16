@@ -19,6 +19,15 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.19** (2026-12-15): Two connections on the same network, such as a
+  network card and a USB WiFi adapter: PrismNet sent all local traffic
+  through the one that came up last, even when that was the slow one. It
+  now uses the one with the default route. Programs using the other card's
+  address could not send UDP, and the Amiga could not reach that address
+  itself; both work now. The installer also offers network drivers that
+  are already loaded, such as one a card brings in its boot ROM, and
+  checks that the driver you choose is a network driver (by fboldog, with
+  the new command `S2Devs`).
 - **1.0.18** (2026-11-13): The installer works on a fresh AmigaOS. A new
   install has no DEVS:Networks and no network driver, and the installer
   stopped there; it now creates DEVS:Networks and, when no driver is in

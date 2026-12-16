@@ -150,21 +150,21 @@ def build():
     return ""
 
 
-HOST_TESTS_CMD = ("cd /mnt/c/projects/PrismNet && make cryptotest smbunit xdrtest >/dev/null "
-                  "&& build/cryptotest | tail -1 && build/smbunit | tail -1 && build/xdrtest | tail -1")
+HOST_TESTS_CMD = ("cd /mnt/c/projects/PrismNet && make cryptotest smbunit xdrtest dhcptest >/dev/null "
+                  "&& build/cryptotest | tail -1 && build/smbunit | tail -1 && build/xdrtest | tail -1 && build/dhcptest | tail -1")
 
 
 def host_tests():
     """Published crypto vectors and the parser checks with crafted replies (native
-    gcc in WSL, AddressSanitizer): all three must print 'all passed'."""
-    log("== host tests (cryptotest, smbunit, xdrtest)")
+    gcc in WSL, AddressSanitizer): all four must print 'all passed'."""
+    log("== host tests (cryptotest, smbunit, xdrtest, dhcptest)")
     res = subprocess.run(["wsl", "-e", "bash", "-lc", HOST_TESTS_CMD], cwd=str(Path.home()),
                          capture_output=True, text=True, errors="replace")
     (GATE_DIR / "host-tests.log").write_text(res.stdout + res.stderr, encoding="utf-8")
     passed = res.stdout.count("all passed")
-    if res.returncode != 0 or passed != 3:
+    if res.returncode != 0 or passed != 4:
         tail = "\n".join((res.stdout + res.stderr).splitlines()[-15:])
-        return f"host tests: {passed}/3 passed (rc {res.returncode}):\n{tail}"
+        return f"host tests: {passed}/4 passed (rc {res.returncode}):\n{tail}"
     return ""
 
 

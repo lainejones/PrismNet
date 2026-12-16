@@ -73,6 +73,20 @@
 #define LWIP_UDP                    1
 #define LWIP_TCP                    1
 #define LWIP_DHCP                   1
+/* Ask for an address again after 2, 4 and then every 8 seconds. lwIP's own
+ * sequence grows to a minute, so a network that came up after us (WiFi still
+ * joining at boot, a cable plugged in later) could wait that long for its
+ * address. The other macros are lwIP's defaults (dhcp.c wants them all). */
+#define DHCP_DEFINE_CUSTOM_TIMEOUTS 1
+#define DHCP_REQUEST_BACKOFF_SEQUENCE(tries)   (u16_t)(((tries) < 3 ? 1 << (tries) : 8) * 1000)
+#define PN_DHCP_TICKS(res, secs) do { \
+    u32_t t_ = ((secs) + DHCP_COARSE_TIMER_SECS / 2) / DHCP_COARSE_TIMER_SECS; \
+    (res) = (dhcp_timeout_t)(t_ > 0xffff ? 0xffff : t_ == 0 ? 1 : t_); \
+} while (0)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T0_LEASE(res, dhcp)  PN_DHCP_TICKS(res, (dhcp)->offered_t0_lease)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T1_RENEW(res, dhcp)  PN_DHCP_TICKS(res, (dhcp)->offered_t1_renew)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T2_REBIND(res, dhcp) PN_DHCP_TICKS(res, (dhcp)->offered_t2_rebind)
+#define DHCP_NEXT_TIMEOUT_THRESHOLD ((60 + DHCP_COARSE_TIMER_SECS / 2) / DHCP_COARSE_TIMER_SECS)
 #define LWIP_AUTOIP                 0
 #ifdef PN_SMALL
 #define LWIP_IGMP                   0   /* no mDNS in the small build: see below */

@@ -181,6 +181,12 @@ smbunit: build/smbunit
 build/smbunit: tools/smb/smbunit.c tools/smb/smb2.c tools/smb/crypto.c $(SMB_H)
 	@mkdir -p build
 	gcc -O1 -g -fsanitize=address -Wall -Wno-unused-function -Itools/netfs -Itools/smb -o $@ tools/smb/smbunit.c tools/smb/crypto.c tools/netfs/net_posix.c tools/netfs/nbname.c
+# the DHCP retry and lease timing of lwipopts.h (tools/gate.py runs it)
+dhcptest: build/dhcptest
+build/dhcptest: test/host/dhcptest.c port/include/lwipopts.h
+	@mkdir -p build
+	gcc -O2 -Wall -Iport/include -o $@ $<
+
 xdrtest: build/xdrtest
 build/xdrtest: tools/nfs/xdrtest.c tools/nfs/xdr.c tools/nfs/xdr.h
 	@mkdir -p build

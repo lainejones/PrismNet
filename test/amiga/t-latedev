@@ -1,0 +1,64 @@
+; An interface whose driver turns up after PrismNet started (a USB WiFi stick
+; behind an A314, 2026-12-16): PrismNet must wait for it and bring it up with
+; DHCP, the default route and the name servers. cnet.device is hidden on the
+; disk, then put back and loaded by another program.
+FailAt 21
+Delete >NIL: ENV:PrismNet ALL QUIET
+MakeDir >NIL: ENV:PrismNet
+MakeDir >NIL: ENV:PrismNet/interfaces
+Copy DH0:PrismNet/cfg/latedev ENV:PrismNet ALL QUIET
+Rename DEVS:Networks/cnet.device DEVS:Networks/cnet.hidden
+C:PrismNet START >DH0:PrismNet/latedev.log
+Wait 5
+C:PrismNet STATUS >T:ld
+Type T:ld >>DH0:PrismNet/latedev.log
+Search >NIL: T:ld "eth0 (cnet.device), nix0 (nosuch.device)"
+If WARN
+  Echo "latedev waiting -> FAIL" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev waiting -> PASS" >>DH0:PrismNet/latedev.log
+EndIf
+Rename DEVS:Networks/cnet.hidden DEVS:Networks/cnet.device
+Wait 5
+C:PrismNet STATUS >T:ld
+Search >NIL: T:ld "eth0 (cnet.device)"
+If WARN
+  Echo "latedev not loaded from disk -> FAIL" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev not loaded from disk -> PASS" >>DH0:PrismNet/latedev.log
+EndIf
+DH0:PrismNet/S2Devs CHECK DEVICE=DEVS:Networks/cnet.device >>DH0:PrismNet/latedev.log
+Wait 12
+DH0:PrismNet/net/ping 10.0.2.2 COUNT=3 >>DH0:PrismNet/latedev.log
+If WARN
+  Echo "latedev ping -> FAIL" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev ping -> PASS" >>DH0:PrismNet/latedev.log
+EndIf
+C:PrismNet STATUS >T:ld
+Search >NIL: T:ld "10.0.2.15 (DHCP)"
+If WARN
+  Echo "latedev dhcp -> FAIL" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev dhcp -> PASS" >>DH0:PrismNet/latedev.log
+EndIf
+DH0:PrismNet/NetCtl GATEWAY >T:ld
+Search >NIL: T:ld "10.0.2.2"
+If WARN
+  Echo "latedev default route -> FAIL" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev default route -> PASS" >>DH0:PrismNet/latedev.log
+EndIf
+DH0:PrismNet/NetCtl IFDOWN nix0 >>DH0:PrismNet/latedev.log
+C:PrismNet STATUS >T:ld
+Search >NIL: T:ld "nosuch.device"
+If WARN
+  Echo "latedev stop waiting -> PASS" >>DH0:PrismNet/latedev.log
+Else
+  Echo "latedev stop waiting -> FAIL" >>DH0:PrismNet/latedev.log
+EndIf
+Type T:ld >>DH0:PrismNet/latedev.log
+C:PrismNet LOG >>DH0:PrismNet/latedev.log
+C:PrismNet STOP >>DH0:PrismNet/latedev.log
+Delete T:ld QUIET
+Delete >NIL: ENV:PrismNet ALL QUIET

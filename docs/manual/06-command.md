@@ -20,7 +20,7 @@ that file: useful when a program misbehaves (see
 
 | Command | Shows |
 |---|---|
-| `PrismNet STATUS` | the computer name, how many programs and sockets use the stack, each interface (driver, hardware address, link, address, netmask, gateway, traffic), the DNS servers, when the clock was set, and the memory used and free |
+| `PrismNet STATUS` | the computer name, how many programs and sockets use the stack, each interface (driver, hardware address, link, address, netmask, gateway, traffic), the interfaces still waiting for their driver, the DNS servers, when the clock was set, and the memory used and free |
 | `PrismNet LOG` | the stack's recent messages: DHCP, link changes, errors |
 | `PrismNet NETSTAT` | every open socket: protocol, addresses, state, queued data and the program that owns it |
 | `PrismNet ROUTE` | where packets go: the local networks, static routes and the default gateway |

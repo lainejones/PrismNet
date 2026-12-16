@@ -222,6 +222,7 @@ struct PnStatus {
     LONG    clock_delta;                    /* seconds the clock was off by, then */
     ULONG   clock_syncs;                    /* answers applied so far */
     char    clock_server[48];
+    char    waiting[128];                   /* 1.0.21: interfaces whose driver isn't there yet, "wifi0 (zzwifi.device)" */
 };
 #define PN_STATUS_V1_SIZE  ((ULONG)&((struct PnStatus *)0)->ifx)
 

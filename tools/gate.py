@@ -101,6 +101,9 @@ TESTS = [
     # two interfaces on one subnet: LAN traffic leaves on the default route's (2026-12-15)
     Test("t-twonet", ["twonet.log"], 180, 2, need_stack=True,
          markers=["PrismNet stopped.", "zz1: "]),
+    # a driver that turns up after the start: waited for, then DHCP and the default route (2026-12-16)
+    Test("t-latedev", ["latedev.log"], 180, 6, need_stack=True,
+         markers=["PrismNet stopped.", "eth0: waiting for cnet.device"]),
     # A, B and C each run bsdtest; D (AUTOSTART=NO) must NOT get the library.
     Test("t-config", [], 300, 3, network=True,
          markers=["=== D:"], no_lib=1),
@@ -121,6 +124,7 @@ DEPLOY = [
     ("rscfg", "PrismNet"),
     ("iftest", "PrismNet"),
     ("NetCtl", "PrismNet"),
+    ("S2Devs", "PrismNet"),
     ("ping", "PrismNet/net"),
     ("PrismNetUpdate", "PrismNet"),
 ]

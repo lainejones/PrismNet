@@ -37,6 +37,13 @@ GATEWAY=192.168.1.1
 | `STALL=` | milliseconds a packet may sit with the driver before PrismNet resets the card (500 to 60000, default 2000). Raise it for a card that is legitimately slow at times: a DaynaPORT on a SCSI bus shared with a ZuluSCSI's disks wants 10000 |
 | `SLIP=YES`, `BAUD=`, `RTSCTS=YES` | SLIP straight over a serial port; see [Serial links](12-serial.md) |
 
+**A driver that isn't ready when PrismNet starts**, such as a USB WiFi
+adapter's: PrismNet starts with the other interfaces and waits for it. Once
+another program has loaded the driver and it works, the interface comes up by
+itself, with DHCP if it is set to that. `PrismNet STATUS` shows what it is
+waiting for. PrismNet doesn't search the disk again, and at least one
+interface has to work at the start.
+
 ## routes
 
 ```

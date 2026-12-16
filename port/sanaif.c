@@ -468,9 +468,9 @@ static LONG ctl_cmd(struct sanaif *s, UWORD cmd)
     return DoIO((struct IORequest *)s->ctl);
 }
 
-LONG sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
-                 const ip4_addr_t *ip, const ip4_addr_t *netmask,
-                 const ip4_addr_t *gw, const char **why)
+static LONG open_driver(struct sanaif *s, const char *devname, ULONG unit, BOOL loaded,
+                        const ip4_addr_t *ip, const ip4_addr_t *netmask,
+                        const ip4_addr_t *gw, const char **why)
 {
     struct Sana2DeviceQuery dq;
     LONG err;
@@ -489,13 +489,21 @@ LONG sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
      * so a bare name is tried there first. */
     s->ctl->ios2_BufferManagement = buffer_tags;
     err = -1;
-    if (!strchr(devname, ':') && !strchr(devname, '/')) {
+    if (loaded) {
+        CONST_STRPTR name = FilePart((CONST_STRPTR)devname);
+        Forbid();                       /* it can't leave memory in between */
+        if (FindName(&SysBase->DeviceList, name))
+            err = OpenDevice(name, unit, (struct IORequest *)s->ctl, 0);
+        else
+            err = SANAIF_NOT_LOADED;
+        Permit();
+    } else if (!strchr(devname, ':') && !strchr(devname, '/')) {
         char path[96];
         strcpy(path, "DEVS:Networks/");
         strncat(path, devname, sizeof(path) - strlen(path) - 1);
         err = OpenDevice((CONST_STRPTR)path, unit, (struct IORequest *)s->ctl, 0);
     }
-    if (err != 0) {
+    if (err != 0 && !loaded) {
         s->ctl->ios2_BufferManagement = buffer_tags;
         err = OpenDevice((CONST_STRPTR)devname, unit, (struct IORequest *)s->ctl, 0);
     }
@@ -520,7 +528,7 @@ LONG sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
                     dq.HardwareType != S2WireType_IEEE802) || dq.AddrFieldSize != 48) {
             *why = "neither Ethernet nor a point-to-point link (SLIP/PPP/PLIP)";
             sanaif_close(s);
-            return -2;
+            return SANAIF_WRONG_KIND;
         }
         s->mtu = dq.MTU;
         s->bps = dq.BPS;
@@ -574,6 +582,20 @@ LONG sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
     netif_set_link_up(&s->netif);
     *why = "ok";
     return 0;
+}
+
+LONG sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
+                 const ip4_addr_t *ip, const ip4_addr_t *netmask,
+                 const ip4_addr_t *gw, const char **why)
+{
+    return open_driver(s, devname, unit, FALSE, ip, netmask, gw, why);
+}
+
+LONG sanaif_open_loaded(struct sanaif *s, const char *devname, ULONG unit,
+                        const ip4_addr_t *ip, const ip4_addr_t *netmask,
+                        const ip4_addr_t *gw, const char **why)
+{
+    return open_driver(s, devname, unit, TRUE, ip, netmask, gw, why);
 }
 
 ULONG sanaif_sigmask(struct sanaif *s)

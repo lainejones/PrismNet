@@ -55,7 +55,7 @@ The changes last until PrismNet stops; the settings files aren't touched.
 | Action | Does |
 |---|---|
 | `IFUP` | adds an interface for a SANA-II driver (with `DEVICE=`), or changes one that is there, and switches it on. `PEER=` is the far end of a point-to-point link |
-| `IFDOWN` | removes an interface; only the one added last can go |
+| `IFDOWN` | removes an interface; only the one added last can go. For one that still waits for its driver: stops waiting |
 | `ADDROUTE` | a route to a network (`10.8.0.0/24`) or to one address, through `gateway`. `DEFAULT` sets the default gateway |
 | `DELROUTE` | removes a route |
 | `GATEWAY` | prints the default gateway, for a script: ``Set gw `NetCtl GATEWAY` ``. Returns WARN when there is none |

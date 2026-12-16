@@ -16,6 +16,13 @@ there.
   See [Small machines](14-memory.md).
 - **No settings**: run PrismNet Prefs or the installer.
 
+## One interface is missing
+
+`PrismNet STATUS` says `waiting for the driver of wifi0 (zzwifi.device)`:
+the driver wasn't ready when PrismNet started. The interface comes up by
+itself when it is. If it never does, check that the program that brings the
+driver runs, and that the Device field in Prefs has the right name.
+
 ## No address from DHCP
 
 - Is the link up? `PrismNet STATUS` shows `link up` or `down` for each

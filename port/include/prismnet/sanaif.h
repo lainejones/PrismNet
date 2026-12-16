@@ -88,6 +88,15 @@ LONG  sanaif_open(struct sanaif *s, const char *devname, ULONG unit,
                   const ip4_addr_t *ip, const ip4_addr_t *netmask,
                   const ip4_addr_t *gw, const char **why);
 
+/* The same for a driver that is in memory already: never loads one from disk
+ * (the running core must not wait for a disk, least of all for a drive that
+ * is mounted over the network it serves). SANAIF_NOT_LOADED if it isn't. */
+#define SANAIF_NOT_LOADED (-4)
+#define SANAIF_WRONG_KIND (-2)          /* from either: neither Ethernet nor point-to-point */
+LONG  sanaif_open_loaded(struct sanaif *s, const char *devname, ULONG unit,
+                         const ip4_addr_t *ip, const ip4_addr_t *netmask,
+                         const ip4_addr_t *gw, const char **why);
+
 /* Signal bit(s) to Wait() on for this interface. */
 ULONG sanaif_sigmask(struct sanaif *s);
 

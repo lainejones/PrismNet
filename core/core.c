@@ -70,6 +70,7 @@ static struct PnIface *ifs;        /* one per configured interface, allocated at
 static const char *p2p_kind(ULONG hwtype);
 static int nifs;                    /* interfaces actually open */
 static struct PnConfig config;
+static ULONG waiting;               /* config.ifs[n] whose driver isn't there yet (bit n) */
 static struct MsgPort *core_port;
 static BOOL quiet, port_added;
 static FILE *trace;           /* TRACE=file: one line per request reply */
@@ -538,6 +539,12 @@ static void fill_status(struct PnStatus *st)
             x->up_secs  = ifs[i].up_secs;
         }
     }
+    for (i = 0; i < config.nifs; i++)
+        if (waiting & (1UL << i)) {
+            int n = strlen(st->waiting);
+            snprintf(st->waiting + n, sizeof(st->waiting) - n, "%s%s (%s)", n ? ", " : "",
+                     config.ifs[i].name, config.ifs[i].device);
+        }
     core_memstats(&st->mem);
 }
 /* Run (or re-run) a request. Returns TRUE if it was replied. */
@@ -1004,6 +1011,8 @@ static void print_status(const struct PnStatus *st)
                (unsigned long)is->rx_dropped, (unsigned long)is->tx_packets,
                (unsigned long)is->tx_bytes, (unsigned long)is->tx_dropped);
     }
+    if (st->waiting[0])
+        printf("  waiting  for the driver of %s\n", st->waiting);
     print_ip("  dns      ", st->dns[0], "");
     if (st->dns[1]) print_ip(" ", st->dns[1], "");
     if (st->dns[2]) print_ip(" ", st->dns[2], "");
@@ -1564,33 +1573,45 @@ static void stop_time_service(void)
     ntp.running = FALSE;
 }
 
-static void start_name_services(void)
+/* the host name without its domain, at most 15 characters. Returns the length */
+static int short_name(char nb[16])
 {
-    char nb[16];
     int n;
-#if LWIP_MDNS_RESPONDER
-    int i;
-#endif
 
     for (n = 0; core.hostname[n] && core.hostname[n] != '.' && n < 15; n++)
         nb[n] = core.hostname[n];
     nb[n] = 0;
-    if (n > 0) {
+    return n;
+}
+
+#if LWIP_MDNS_RESPONDER
+static void mdns_iface(struct PnIface *pi, const char *nb)
+{
+    if (pi->s.p2p)
+        return;                         /* no multicast on a serial link */
+    if (mdns_resp_add_netif(&pi->s.netif, nb[0] ? nb : "amiga") != ERR_OK)
+        core_log("%s: mDNS could not start", pi->cfg.name);
+    if (pi->s.mcast_err)
+        core_log("%s: %s refused multicast (error %ld): %s.local may not resolve",
+                 pi->cfg.name, pi->s.devname, (long)pi->s.mcast_err, nb);
+}
+#endif
+
+static void start_name_services(void)
+{
+    char nb[16];
+#if LWIP_MDNS_RESPONDER
+    int i;
+#endif
+
+    if (short_name(nb) > 0) {
         netbiosns_set_name(nb);
         netbiosns_init();
     }
 #if LWIP_MDNS_RESPONDER
     mdns_resp_init();
-    for (i = 0; i < nifs; i++) {
-        struct sanaif *s = &ifs[i].s;
-        if (s->p2p)
-            continue;                   /* no multicast on a serial link */
-        if (mdns_resp_add_netif(&s->netif, nb[0] ? nb : "amiga") != ERR_OK)
-            core_log("%s: mDNS could not start", ifs[i].cfg.name);
-        if (s->mcast_err)
-            core_log("%s: %s refused multicast (error %ld): %s.local may not resolve",
-                     ifs[i].cfg.name, s->devname, (long)s->mcast_err, nb);
-    }
+    for (i = 0; i < nifs; i++)
+        mdns_iface(&ifs[i], nb);
     core_log("names: %s (NetBIOS), %s.local (mDNS)", nb, nb);
 #else
     core_log("name: %s (NetBIOS)", nb);
@@ -1655,6 +1676,9 @@ static void stop_services(void)
 }
 
 /* Choose the default interface and put the default gateway on it. */
+/* the default route's interface when none had a gateway: the first late one that has may take it */
+static struct netif *makeshift_default;
+
 static void setup_default_route(void)
 {
     struct PnIface *def = NULL;
@@ -1677,8 +1701,10 @@ static void setup_default_route(void)
     for (i = 0; i < nifs && !def; i++)
         if (ifs[i].cfg.gateway || ifs[i].cfg.dhcp)
             def = &ifs[i];
-    if (!def && nifs)
+    if (!def && nifs) {
         def = &ifs[0];
+        makeshift_default = &def->s.netif;
+    }
     if (def)
         netif_set_default(&def->s.netif);
 }
@@ -1699,6 +1725,12 @@ static BOOL ieq(const char *a, const char *b)
         if (x != y) return FALSE;
     }
     return *a == *b;
+}
+
+static BOOL iface_is_p2p(struct netif *n)
+{
+    struct PnIface *pi = iface_of(n);
+    return pi && pi->s.p2p;
 }
 
 static int iface_index(const char *name)
@@ -1882,6 +1914,16 @@ static LONG nc_if_set(const char *name, ULONG what, ULONG v)
 /* interface slots whose driver kept requests at removal: never reused or freed */
 static ULONG lost_slots;
 
+static int waiting_index(const char *name)
+{
+    int i;
+
+    for (i = 0; name && i < config.nifs; i++)
+        if ((waiting & (1UL << i)) && ieq(config.ifs[i].name, name))
+            return i;
+    return -1;
+}
+
 static LONG nc_if_add(const char *name, const char *device, ULONG unit)
 {
     struct PnIface *pi;
@@ -1911,6 +1953,11 @@ static LONG nc_if_add(const char *name, const char *device, ULONG unit)
         pi->up_secs = ds.ds_Days * 86400 + ds.ds_Minute * 60 + ds.ds_Tick / TICKS_PER_SECOND;
     }
     nifs++;
+    {
+        int w = waiting_index(name);
+        if (w >= 0)
+            waiting &= ~(1UL << w);     /* this one takes its place */
+    }
     netif_set_status_callback(&pi->s.netif, status_cb);
     netif_set_hostname(&pi->s.netif, core.hostname);
     netif_set_up(&pi->s.netif);
@@ -1920,13 +1967,155 @@ static LONG nc_if_add(const char *name, const char *device, ULONG unit)
     return 0;
 }
 
+/* Open a configured interface into the next slot; the caller sets it up.
+ * loaded: only with a driver that is in memory already. */
+static LONG open_iface(const struct PnIfConfig *ic, BOOL loaded, const char **why)
+{
+    struct PnIface *pi = &ifs[nifs];
+    ip4_addr_t ip, mask, gw;
+    LONG err;
+
+    memset(pi, 0, sizeof(*pi));
+    ip4_addr_set_u32(&ip, ic->dhcp ? 0 : ic->address);
+    ip4_addr_set_u32(&mask, ic->dhcp ? 0 : ic->netmask);
+    ip4_addr_set_u32(&gw, ic->dhcp ? 0 : ic->gateway);
+    if (ic->slip)
+        err = serslip_open(&pi->s, ic->device, ic->unit, ic->baud, ic->rtscts, ic->mtu,
+                           &ip, &mask, &gw, why);
+    else if (loaded)
+        err = sanaif_open_loaded(&pi->s, ic->device, ic->unit, &ip, &mask, &gw, why);
+    else
+        err = sanaif_open(&pi->s, ic->device, ic->unit, &ip, &mask, &gw, why);
+    if (err != 0)
+        return err;
+    pi->cfg = *ic;
+    if (ic->stall)
+        pi->s.stall_ms = pi->s.stall_base = ic->stall;
+    {
+        struct DateStamp ds;
+        DateStamp(&ds);
+        pi->up_secs = ds.ds_Days * 86400 + ds.ds_Minute * 60 + ds.ds_Tick / TICKS_PER_SECOND;
+    }
+    nifs++;
+    if (ic->mtu && ic->mtu < pi->s.netif.mtu)
+        pi->s.netif.mtu = (u16_t)ic->mtu;
+    if (pi->s.p2p) {
+        /* No DHCP on a serial link: the address is configured, or the
+         * driver's own (rhslip's IP, PPP's IPCP result). */
+        pi->cfg.dhcp = FALSE;
+        core_log("%s: %s unit %lu, point-to-point (%s), mtu %u", ic->name, ic->device,
+                 (unsigned long)ic->unit, p2p_kind(pi->s.hwtype), (unsigned)pi->s.netif.mtu);
+        if (ip4_addr_isany_val(*netif_ip4_addr(&pi->s.netif)))
+            core_log("%s: no address - set ADDRESS= in its interface file", ic->name);
+    } else {
+        core_log("%s: %s unit %lu, hw %02x:%02x:%02x:%02x:%02x:%02x, mtu %u", ic->name,
+                 ic->device, (unsigned long)ic->unit, pi->s.mac[0], pi->s.mac[1],
+                 pi->s.mac[2], pi->s.mac[3], pi->s.mac[4], pi->s.mac[5],
+                 (unsigned)pi->s.netif.mtu);
+    }
+    return 0;
+}
+
+static void start_iface(struct PnIface *pi)
+{
+    struct netif *n = &pi->s.netif;
+
+    netif_set_status_callback(n, status_cb);
+    netif_set_hostname(n, core.hostname);
+    netif_set_up(n);
+    if (pi->cfg.dhcp)
+        dhcp_start(n);
+    else
+        status_cb(n);
+}
+
+/* ---- interfaces whose driver wasn't there at the start ----
+ * A USB network adapter's driver can come up after PrismNet (ZZPlug on an
+ * A314, whose drivers load late in S:User-Startup). Every 2 s the core looks
+ * whether such a driver is in memory, and then brings its interface up as at
+ * the start. It never loads one from disk: that would hold up every client. */
+#define WAIT_LOOK_MS   2000
+#define WAIT_MAX_MS   10000             /* a driver that is there but refuses: at most this often */
+/* Does the default route belong on this late interface? One that leads
+ * somewhere already (or a VPN's) stays where it is. */
+static void late_default_route(struct PnIface *pi)
+{
+    struct netif *n = &pi->s.netif, *d = netif_default;
+    struct PnIfConfig *ic = &pi->cfg;
+    BOOL named = config.default_gw && !ic->dhcp && ic->netmask &&
+                 ((config.default_gw ^ ic->address) & ic->netmask) == 0;
+
+    if (named && !ic->gateway) {
+        ip4_addr_t gw;
+        ip4_addr_set_u32(&gw, config.default_gw);
+        netif_set_gw(n, &gw);
+    }
+    if (!d || (named && !iface_is_p2p(d)) ||
+        ((ic->dhcp || ic->gateway) && d == makeshift_default &&
+         ip4_addr_isany_val(*netif_ip4_gw(d)))) {
+        netif_set_default(n);
+        makeshift_default = NULL;
+    }
+}
+
+static void look_for_drivers(void)
+{
+    static u32_t next[PN_MAX_IFACES], pause[PN_MAX_IFACES];
+    u32_t now = sys_now();
+    int i;
+
+    for (i = 0; i < config.nifs; i++) {
+        struct PnIfConfig *ic = &config.ifs[i];
+        const char *why;
+        LONG err;
+
+        if (!(waiting & (1UL << i)) || (LONG)(now - next[i]) < 0)
+            continue;
+        if (nifs >= PN_MAX_IFACES || (lost_slots & (1UL << nifs)))
+            return;                     /* no room now */
+        err = open_iface(ic, TRUE, &why);
+        if (err == SANAIF_NOT_LOADED) {
+            pause[i] = 0;
+            next[i] = now + WAIT_LOOK_MS;
+            continue;
+        }
+        if (err == SANAIF_WRONG_KIND) {
+            core_log("%s: %s unit %lu: %s", ic->name, ic->device, (unsigned long)ic->unit, why);
+            waiting &= ~(1UL << i);
+            continue;
+        }
+        if (err != 0) {
+            pause[i] = pause[i] ? pause[i] * 2 : WAIT_LOOK_MS;
+            if (pause[i] > WAIT_MAX_MS)
+                pause[i] = WAIT_MAX_MS;
+            next[i] = now + pause[i];
+            continue;
+        }
+        waiting &= ~(1UL << i);
+        late_default_route(&ifs[nifs - 1]);
+#if LWIP_MDNS_RESPONDER
+        {
+            char nb[16];
+            short_name(nb);
+            mdns_iface(&ifs[nifs - 1], nb);
+        }
+#endif
+        start_iface(&ifs[nifs - 1]);
+    }
+}
+
 static LONG nc_if_remove(const char *name)
 {
     int i = iface_index(name);
     struct PnIface *pi;
 
-    if (i < 0)
-        return PN_ENODEV;
+    if (i < 0) {
+        if ((i = waiting_index(name)) < 0)
+            return PN_ENODEV;
+        waiting &= ~(1UL << i);         /* not up yet: stop waiting for it */
+        core_log("%s: not waited for any more", name);
+        return 0;
+    }
     if (i != nifs - 1 || nifs == 1)     /* the interfaces after it would have to move */
         return PN_EBUSY;
     pi = &ifs[i];
@@ -2198,48 +2387,15 @@ int main(void)
     }
     for (i = 0; i < config.nifs; i++) {
         struct PnIfConfig *ic = &config.ifs[i];
-        struct PnIface *pi = &ifs[nifs];
-        ip4_addr_t ip, mask, gw;
         const char *why;
-        LONG err;
+        LONG err = open_iface(ic, FALSE, &why);
 
-        ip4_addr_set_u32(&ip, ic->dhcp ? 0 : ic->address);
-        ip4_addr_set_u32(&mask, ic->dhcp ? 0 : ic->netmask);
-        ip4_addr_set_u32(&gw, ic->dhcp ? 0 : ic->gateway);
-        if (ic->slip)
-            err = serslip_open(&pi->s, ic->device, ic->unit, ic->baud, ic->rtscts, ic->mtu,
-                               &ip, &mask, &gw, &why);
-        else
-            err = sanaif_open(&pi->s, ic->device, ic->unit, &ip, &mask, &gw, &why);
         if (err != 0) {
             core_log("%s: %s unit %lu: %s (error %ld)", ic->name, ic->device,
                      (unsigned long)ic->unit, why, (long)err);
-            continue;
-        }
-        pi->cfg = *ic;
-        if (ic->stall)
-            pi->s.stall_ms = pi->s.stall_base = ic->stall;
-        {
-            struct DateStamp ds;
-            DateStamp(&ds);
-            pi->up_secs = ds.ds_Days * 86400 + ds.ds_Minute * 60 + ds.ds_Tick / TICKS_PER_SECOND;
-        }
-        nifs++;
-        if (ic->mtu && ic->mtu < pi->s.netif.mtu)
-            pi->s.netif.mtu = (u16_t)ic->mtu;
-        if (pi->s.p2p) {
-            /* No DHCP on a serial link: the address is configured, or the
-             * driver's own (rhslip's IP, PPP's IPCP result). */
-            pi->cfg.dhcp = FALSE;
-            core_log("%s: %s unit %lu, point-to-point (%s), mtu %u", ic->name, ic->device,
-                     (unsigned long)ic->unit, p2p_kind(pi->s.hwtype), (unsigned)pi->s.netif.mtu);
-            if (ip4_addr_isany_val(*netif_ip4_addr(&pi->s.netif)))
-                core_log("%s: no address - set ADDRESS= in its interface file", ic->name);
-        } else {
-            core_log("%s: %s unit %lu, hw %02x:%02x:%02x:%02x:%02x:%02x, mtu %u", ic->name,
-                     ic->device, (unsigned long)ic->unit, pi->s.mac[0], pi->s.mac[1],
-                     pi->s.mac[2], pi->s.mac[3], pi->s.mac[4], pi->s.mac[5],
-                     (unsigned)pi->s.netif.mtu);
+            /* not a busy serial port (never grabbed later), nor a driver of the wrong kind */
+            if (!ic->slip && err != SANAIF_WRONG_KIND)
+                waiting |= 1UL << i;
         }
     }
     if (nifs == 0) {
@@ -2250,21 +2406,16 @@ int main(void)
     core_log("PrismNet 1.0.20 (lwIP %s) started, host %s, %d interface%s", LWIP_VERSION_STRING,
              core.hostname, nifs, nifs == 1 ? "" : "s");
 
+    for (i = 0; i < config.nifs; i++)
+        if (waiting & (1UL << i))
+            core_log("%s: waiting for %s", config.ifs[i].name, config.ifs[i].device);
     setup_default_route();
     setup_static_routes();
     start_name_services();
     start_services();
     apply_nameservers();
-    for (i = 0; i < nifs; i++) {
-        struct netif *n = &ifs[i].s.netif;
-        netif_set_status_callback(n, status_cb);
-        netif_set_hostname(n, core.hostname);
-        netif_set_up(n);
-        if (ifs[i].cfg.dhcp)
-            dhcp_start(n);
-        else
-            status_cb(n);
-    }
+    for (i = 0; i < nifs; i++)
+        start_iface(&ifs[i]);
 
     /*
      * ---- main loop ---- A pass after a bare client message (the common case: every
@@ -2298,6 +2449,8 @@ int main(void)
         while ((r = (struct PnReq *)GetMsg(core_port)) != NULL)
             handle_message(r);
         PROF(1);
+        if (timed && waiting)
+            look_for_drivers();
         for (i = 0; i < nifs; i++) {
             /* A driver reply sets the port's signal, which stays set until
              * the next Wait: an unsignalled port is empty. Timed passes poll

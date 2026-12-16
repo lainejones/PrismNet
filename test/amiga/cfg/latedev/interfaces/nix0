@@ -1,0 +1,3 @@
+# never turns up
+DEVICE=nosuch.device UNIT=0
+ADDRESS=192.168.78.1 NETMASK=255.255.255.0

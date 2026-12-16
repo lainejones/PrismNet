@@ -1,0 +1,3 @@
+# its driver is not there when PrismNet starts (t-latedev hides it)
+DEVICE=cnet.device UNIT=0
+CONFIG=DHCP

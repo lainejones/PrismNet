@@ -19,6 +19,9 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.22** (2026-12-17): The installer says more clearly when it can't
+  tell whether a driver is a SANA-II network driver, and why (thanks to
+  fboldog).
 - **1.0.21** (2026-12-17): A network driver that isn't ready when PrismNet
   starts, such as a USB WiFi adapter's, no longer leaves its interface out
   until the next restart. PrismNet waits for the driver and brings the

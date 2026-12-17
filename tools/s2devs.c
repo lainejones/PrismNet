@@ -67,7 +67,7 @@
 #include "prismnet/sana2defs.h"
 #include "s2scan.h"
 
-static const char ver[] __attribute__((used)) = "$VER: S2Devs 1.2 (12.12.2026) PrismNet";
+static const char ver[] __attribute__((used)) = "$VER: S2Devs 1.2.1 (17.12.2026) PrismNet";
 
 #define ENVDIR   "ENV:PrismNet-Install"
 #define SLOTS    8              /* dev1..dev8: the installer's askchoice has 8 */

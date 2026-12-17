@@ -40,7 +40,7 @@
 #include "prismnet/pnclient.h"
 #include "tabs.h"
 
-static const char verstag[] __attribute__((used)) = "$VER: PrismMon 1.0.21 (17.12.2026) PrismNet";
+static const char verstag[] __attribute__((used)) = "$VER: PrismMon 1.0.22 (17.12.2026) PrismNet";
 
 struct IntuitionBase *IntuitionBase;
 struct GfxBase       *GfxBase;

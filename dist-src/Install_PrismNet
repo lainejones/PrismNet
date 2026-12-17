@@ -550,9 +550,10 @@
             (set scanrc (run (cat "C/S2Devs SCAN=\"" dev "\" QUIET") (safe)))
             ; 10: not a device; 5: can't tell (packed, or a device without the SANA-II tags)
             (if (or (= scanrc 10) (= scanrc 5))
-                (if (not (askbool (prompt (cat (fileonly dev)
-                                               (if (= scanrc 5) ": PrismNet can't tell whether it is a SANA-II network driver:\n\n"
-                                                             " is probably not a SANA-II network driver:\n\n")
+                (if (not (askbool (prompt (cat (if (= scanrc 5)
+                                                   (cat "PrismNet can't tell whether " (fileonly dev)
+                                                        " is a SANA-II network driver.\n\n")
+                                                   (cat (fileonly dev) " is probably not a SANA-II network driver:\n\n"))
                                                (getenv "PrismNet-Install/why") "\n\nUse it anyway?"))
                                   (help "PrismNet works only with your network card's SANA-II driver.")
                                   (choices "Use it" "Stop here") (default 1)))

@@ -324,7 +324,8 @@ int s2scan(const unsigned char *buf, unsigned long len, struct s2scan *r)
     if (!(r->tags & S2SCAN_BUFTAGS)) {
         /* disk and serial drivers look like this, but so do some network
          * drivers that keep the tags where they can't be seen (pi-net.device) */
-        strcpy(r->why, "a device, but no SANA-II buffer tags found: can't tell");
+        strcpy(r->why, "no SANA-II buffer tags found. It may be a disk or other driver, "
+                       "or a network driver that doesn't show them.");
         return S2SCAN_UNSURE;
     }
     return S2SCAN_YES;

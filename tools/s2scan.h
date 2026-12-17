@@ -14,7 +14,7 @@
 struct s2scan {
     char name[64];              /* the RomTag's rt_Name, or empty */
     char id[80];                /* its rt_IdString, without the line end, or empty */
-    char why[96];               /* the reason, one line */
+    char why[128];              /* the reason, one line */
     unsigned tags;              /* bit n: S2_Dummy + n seen (1 = S2_CopyToBuff ...);
                                    S2SCAN_HIWORD: a cmp.w #$800B */
 };

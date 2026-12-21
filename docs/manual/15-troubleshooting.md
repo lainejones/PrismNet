@@ -115,7 +115,7 @@ scripts they run.
   time, and after 10-15 minutes the card stops receiving: the incoming
   traffic in `PrismNet STATUS` stands still, while sending still works.
   Stopping the program or restarting PrismNet doesn't bring it back; a
-  reset does. Any stack is affected. The drivers after 2.8.1 fix it
+  reset does. Any stack is affected. Drivers 2.9.0 and newer fix it
   ([report](https://github.com/BlitterStudio/zz9000-drivers/issues/157)).
   Until you can update, raise `ZZ9000NetFramer` above PrismNet's own task
   (priority 3), for example to 5, with a task tool such as Scout, once

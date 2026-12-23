@@ -69,6 +69,10 @@ cp dist-src/openvpn/*.script dist-src/openvpn/StartVPN dist-src/openvpn/ReadMe $
 # Icons: the committed .info files in dist-src/icons and icons/, copied as they are
 I=dist-src/icons
 cp $I/Install_PrismNet.info $I/README.info $I/PrismNet.guide.info $D/
+# The guide's icon has a fixed place in this drawer. The one the installer copies
+# next to PrismMon must not (it would cover icons there): same icon, NO_ICON_POSITION
+python -c "import sys; d=bytearray(open(sys.argv[1],'rb').read()); d[58:66]=bytes([128,0,0,0])*2; open(sys.argv[2],'wb').write(d)" \
+    $I/PrismNet.guide.info $D/Tools/PrismNet.guide.info
 cp $I/PNFS0.info $I/PSMB0.info           $D/Storage/DOSDrivers/
 # the archive's own drawer: a plain drawer icon (C:\projects\tools\makeicon_drawer32.py),
 # which the installer swaps for the Workbench's own. No icons for the drawers inside.

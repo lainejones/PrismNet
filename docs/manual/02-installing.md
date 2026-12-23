@@ -174,7 +174,7 @@ Everything is plain files, so you can also copy them yourself:
 | `C/PrismNet`, `C/ping`, `C/traceroute`, `C/nslookup` | `C:` |
 | `C/PrismNetUpdate` (the update check; 68020 or better) | `C:` |
 | `Prefs/PrismNet` (+ `.info`) | `SYS:Prefs` |
-| `Tools/PrismMon` (+ `.info`), `PrismNet.guide` (+ `.info`) | anywhere, e.g. `SYS:Tools` |
+| `Tools/PrismMon` (+ `.info`), `PrismNet.guide` (+ `Tools/PrismNet.guide.info`) | anywhere, e.g. `SYS:Tools` |
 | `Storage/PrismNet/*` | edit, then copy to `ENVARC:PrismNet` and `ENV:PrismNet` |
 | shares (optional): `L/prismnfs-handler`, `L/prismsmb-handler` | `L:` |
 | shares: `C/ShareUnmount`, `C/SMBShares` | `C:` |

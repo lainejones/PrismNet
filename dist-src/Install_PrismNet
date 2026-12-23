@@ -681,7 +681,11 @@
 ; floppy, skips it: it is in the .lha and on GitHub)
 (if (exists "PrismNet.guide" (noreq))
     (copyfiles (prompt "Installing the PrismNet manual") (help @copyfiles-help)
-               (source "") (dest mondir) (choices "PrismNet.guide" "PrismNet.guide.info") (nogauge)))
+               (source "") (dest mondir) (choices "PrismNet.guide") (nogauge)))
+; its icon comes from Tools: the one next to the installer has a fixed place in
+; that drawer, and would cover other icons in this one
+(if (and (exists "PrismNet.guide" (noreq)) (exists "Tools/PrismNet.guide.info" (noreq)))
+    (copyfiles (source "Tools") (dest mondir) (choices "PrismNet.guide.info") (nogauge)))
 
 ; ---- optional parts --------------------------------------------------------------
 (set mounts_kept "")

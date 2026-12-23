@@ -47,7 +47,8 @@ REPORT = ROOT / "docs" / "gate-last.txt"
 
 CONFIG = "PrismNet test"
 MCP_DIR = Path(r"C:\projects\tools\mcp-winuae")
-BUILD_CMD = "cd /mnt/c/projects/PrismNet && export PATH=/opt/amiga/bin:$PATH && make"
+WSL_ROOT = "/mnt/" + ROOT.drive[0].lower() + ROOT.as_posix()[2:]   # this checkout, a worktree too
+BUILD_CMD = f"cd {WSL_ROOT} && export PATH=/opt/amiga/bin:$PATH && make"
 
 
 def _load_winuae():
@@ -81,6 +82,7 @@ class Test:
     need_stack: bool = False    # must report "stack used at most"
     markers: list = field(default_factory=list)   # strings that must all appear
     no_lib: int = 0             # expected "cannot open bsdsocket.library" lines
+    server: str = ""            # test/host/<server>.py runs during the test, on build/gate/<server>
     config: str = ""            # another WinUAE machine with the same DH0 (empty: CONFIG)
 
 
@@ -108,6 +110,9 @@ TESTS = [
     Test("t-config", [], 300, 3, network=True,
          markers=["=== D:"], no_lib=1),
     Test("t-stress", [], 300, 2, network=True, need_stack=True),
+    # wget, ftp, rsh, Online, Offline against clientsrv.py; the files are compared below
+    Test("t-clients", ["clients.log"], 420, 60, network=True, need_stack=True, server="clientsrv",
+         markers=["PrismNet stopped."]),
     # the update check on a stock A1200's CPU (68020, 14 MHz): GitHub closed the connection
     # after an 18.6 s TLS handshake there - RSA signatures first since 2026-11-06 (7.8 s)
     Test("t-update", ["update.log"], 420, 1, network=True, config="PrismNet a1200 14"),
@@ -126,6 +131,11 @@ DEPLOY = [
     ("NetCtl", "PrismNet"),
     ("S2Devs", "PrismNet"),
     ("ping", "PrismNet/net"),
+    ("wget", "PrismNet/net"),
+    ("ftp", "PrismNet/net"),
+    ("rsh", "PrismNet/net"),
+    ("Online", "PrismNet/net"),
+    ("Offline", "PrismNet/net"),
     ("PrismNetUpdate", "PrismNet"),
 ]
 
@@ -154,7 +164,7 @@ def build():
     return ""
 
 
-HOST_TESTS_CMD = ("cd /mnt/c/projects/PrismNet && make cryptotest smbunit xdrtest dhcptest >/dev/null "
+HOST_TESTS_CMD = (f"cd {WSL_ROOT} && make cryptotest smbunit xdrtest dhcptest >/dev/null "
                   "&& build/cryptotest | tail -1 && build/smbunit | tail -1 && build/xdrtest | tail -1 && build/dhcptest | tail -1")
 
 
@@ -199,7 +209,44 @@ def deploy(host):
 # running and checking one test
 # --------------------------------------------------------------------------
 
+def client_files(host, srv):
+    """t-clients: every file that arrived, against what was sent."""
+    data = (srv / "data.bin").read_bytes()
+    text = (srv / "text1").read_bytes()
+    want = {n: data for n in ("data.bin", "data.bin.1", "cut.bin", "norange.bin", "chunk.bin", "close.bin", "redir.bin",
+                              "out.bin", "tls.bin", "again.bin", "ftpget.bin", "ftppasv.bin", "rshbig.bin")}
+    want.update({"text1": text, "text10": b"ten\n", "with space": text, "textcr": text})
+    out = []
+    for d, names in ((host / "PrismNet" / "nc", want), (srv, {"renamed.bin": data, "textback": text, "textcr": text})):
+        for n, w in names.items():
+            p = d / n
+            got = p.read_bytes() if p.is_file() else None
+            out.append(f"file {d.name}/{n} -> " + ("PASS" if got == w else f"FAIL ({'none' if got is None else len(got)} bytes, {len(w)} expected)"))
+    out.append("file text2 deleted -> " + ("FAIL" if (srv / "text2").exists() else "PASS"))
+    return "\n".join(out)
+
+
 def run_boot(uae, test, host):
+    """One boot, with the test's server beside it when it has one."""
+    if not test.server:
+        return boot(uae, test, host)
+    srv = GATE_DIR / test.server
+    for d in (srv, host / "PrismNet" / "nc"):
+        shutil.rmtree(d, ignore_errors=True)
+    srv.mkdir(parents=True)
+    for n, b in (("text1", b"one\ntwo\n\nfour\n"), ("text10", b"ten\n"), ("text2", b"2\n")):
+        (srv / n).write_bytes(b)
+    with open(GATE_DIR / f"{test.server}.log", "w") as lf:
+        p = subprocess.Popen([sys.executable, str(ROOT / "test" / "host" / f"{test.server}.py"), str(srv),
+                              str(test.timeout + 60)], stdout=lf, stderr=subprocess.STDOUT)
+        try:
+            finished, text, report = boot(uae, test, host)
+        finally:
+            p.kill()
+    return finished, text + "\n### files\n" + client_files(host, srv), report
+
+
+def boot(uae, test, host):
     """One boot of the test machine. Returns (finished, text, report)."""
     pdir = host / "PrismNet"
     for name in test.logs:

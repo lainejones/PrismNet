@@ -19,6 +19,9 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.23** (2026-12-23): New network tools: `wget` (http, and https with
+  AmiSSL 5), `ftp`, `rsh`, `Online` and `Offline`. The installer asks before
+  it replaces another program of the same name.
 - **1.0.22** (2026-12-17): The installer says more clearly when it can't
   tell whether a driver is a SANA-II network driver, and why (thanks to
   fboldog).

@@ -1,0 +1,13 @@
+anonymous
+pwd
+ls
+get data.bin ftpget.bin
+lcd DH0:PrismNet/nc
+put ftpget.bin fromamiga.bin
+mget text*
+mkdir new
+cd new
+cd ..
+rename fromamiga.bin renamed.bin
+quote NOOP2
+bye

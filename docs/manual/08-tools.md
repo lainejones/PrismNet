@@ -34,6 +34,76 @@ Asks a DNS server directly and shows the full answer. The server is
 `SERVER=`, else PrismNet's first name server. An address as `NAME` does a
 reverse lookup; a name ending in `.local` is asked by mDNS.
 
+## wget
+
+```
+wget [options] URL [URL ...]
+```
+
+Fetches files over `http` and `https`. The file is named after the last part
+of the address; if that name is taken, `.1` and so on is added.
+
+| Option | Does |
+|---|---|
+| `-O file` | writes to this file; `-O -` writes to the output |
+| `-P drawer` | puts the files in this drawer |
+| `-c` | carries on with a file that is partly there |
+| `-q` | says nothing but errors |
+| `-S` | shows the server's answer |
+| `-t n` | tries without getting any further before it gives up (5) |
+| `-T secs` | how long to wait for an answer (60) |
+| `-U name` | the User-Agent to send |
+| `--no-check-certificate` | `https` without checking who answers |
+
+A download that breaks off is carried on where it stopped, if the server can
+do that. `https` needs a 68020 or better and AmiSSL 5, and checks the server's
+certificate: `AmiSSL:Certs` and the clock must be right. It isn't GNU wget:
+options not listed here don't exist, and names or passwords in an address are
+refused.
+
+## ftp
+
+```
+ftp [-n] [-v] [HOST [PORT]]
+ftp ftp://[user@]host[:port]/file
+```
+
+Sends and fetches files. Without an address it reads commands: `open`, `ls`,
+`cd`, `get`, `put`, `mget`, `mput` and so on; `help` lists them. `-v` shows the
+talk with the server, `-n` doesn't log in. Commands can come from a file:
+
+```
+ftp server.lan <commands
+```
+
+whose first lines are then the user name and the password. The return code is
+ERROR when one of the commands failed.
+
+A name with spaces goes in quotes. The data connection is always made from the
+Amiga (passive mode). FTP sends everything as plain text, the password too.
+
+## rsh
+
+```
+rsh [-l user] [-n] HOST command ...
+```
+
+Runs a command on a computer with the old `rsh` service (port 514) and shows
+its output. Input that is redirected is sent along; `-n` sends none. The user
+name is `-l`, else the variable `USER`, else `amiga`. The service has no
+password and no encryption: only for a network of your own.
+
+## Online, Offline
+
+```
+Online DEVICE [UNIT]
+Offline DEVICE [UNIT]
+```
+
+Tells a SANA-II driver to go on or off the network, for example to free the
+serial port or the card for something else. PrismNet itself keeps running. Not
+every driver knows these commands.
+
 ## NetCtl
 
 ```

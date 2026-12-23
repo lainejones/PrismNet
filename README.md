@@ -23,7 +23,7 @@ you already have run unchanged. The networking core is
 | **Clock** | sets the Amiga's time from the network (SNTP) at start-up, or on demand with `PrismNet SETCLOCK` |
 | **Starting** | on demand (the first program that needs it), at boot, or by hand; `PrismNet STOP` and `START` |
 | **Commands** | `PrismNet STATUS`, `NETSTAT`, `ROUTE`, `ARP`, `LOG`, `SETCLOCK`, `START`/`STOP`, `TRACE=` request log |
-| **Tools** | `ping`, `traceroute`, `nslookup` (all record types, mDNS), `NetCtl` (interfaces, routes, name servers from scripts), `httpbench`, `SMBShares`, `ShareUnmount`, `PrismNetUpdate` |
+| **Tools** | `ping`, `traceroute`, `nslookup` (all record types, mDNS), `wget` (http and https), `ftp`, `rsh`, `Online`, `Offline`, `NetCtl` (interfaces, routes, name servers from scripts), `httpbench`, `SMBShares`, `ShareUnmount`, `PrismNetUpdate` |
 | **GUIs** | PrismNet Prefs (6 tabs, Roadshow import), PrismMon (live status, traffic, connections, memory, log) |
 | **Shares** | own NFS v3 and SMB 2/3 clients: a NAS, Windows, macOS or Samba folder as an Amiga volume |
 | **Servers** | FTP server, telnet server (AmigaDOS Shell), web server (one folder, read-only), inetd to start them on demand; user accounts with passwords |

@@ -4,7 +4,7 @@
 # on an Amiga from this drawer (real protection bits).
 set -e
 cd "$(dirname "$0")"
-VER=1.0.22
+VER=1.0.23
 D=dist/PrismNet
 
 # Refuse to package binaries older than their sources (a forgotten "make").
@@ -13,7 +13,7 @@ for pair in "out/PrismNet:core port lwip/src" "out/small/PrismNet:core port lwip
             "out/bsdsocket.library:lib/bsdsocket.c lib/lib_start.S lib/support.S port/include/prismnet/pnmsg.h" \
             "out/usergroup.library:lib/usergroup.c lib/ug_start.S lib/support.S" \
             "out/PrismNetPrefs:tools/prismprefs.c tools/prefsshares_io.c tools/prefsshares_gui.c tools/prefsservices_io.c tools/prefsservices_gui.c tools/tabs.c" \
-            "out/PrismMon:tools/prismmon.c" "out/S2Devs:tools/s2devs.c tools/s2scan.c tools/s2scan.h" "out/ping:tools/net" "out/NetCtl:tools/net/netctl.c" "out/nslookup:tools/net" \
+            "out/PrismMon:tools/prismmon.c" "out/S2Devs:tools/s2devs.c tools/s2scan.c tools/s2scan.h" "out/ping:tools/net" "out/NetCtl:tools/net/netctl.c" "out/nslookup:tools/net" "out/wget:tools/net" "out/ftp:tools/net" "out/rsh:tools/net" "out/Online:tools/net/online.c" "out/Offline:tools/net/online.c" \
             "out/prismnfs-handler:tools/nfs tools/netfs" "out/ShareUnmount:tools/netfs/shareunmount.c" \
             "out/prismsmb-handler:tools/smb/smb_start.S tools/netfs/core.c tools/netfs/names.c tools/netfs/net_amiga.c tools/netfs/nbname.c tools/smb/backend.c tools/smb/smb2.c tools/smb/crypto.c tools/smb/passreq.c tools/netfs/*.h tools/smb/*.h" \
             "out/prismprint.device:printer/prismprint.c printer/start.S" "out/netpar/parallel.device:printer/prismprint.c printer/start.S" "out/PrismPrint:printer/prismprint_cli.c" "out/inetd:tools/srv/inetd.c" "out/ftpd:tools/srv/ftpd.c" "out/telnetd:tools/srv/telnetd.c" "out/httpd:tools/srv/httpd.c"\
@@ -44,6 +44,7 @@ grep -q "PrismNetUpdate $VER " out/PrismNetUpdate || { echo "dist.sh: out/PrismN
 cp LICENSE                               $D/Docs/
 cp lwip/COPYING                          $D/Docs/lwIP-COPYING
 cp out/PrismNet out/ping out/traceroute out/nslookup out/NetCtl out/S2Devs $D/C/
+cp out/wget out/ftp out/rsh out/Online out/Offline $D/C/
 cp out/bsdsocket.library out/usergroup.library $D/Libs/
 cp out/prismnfs-handler                  $D/L/            # optional NFS client
 cp out/prismsmb-handler                  $D/L/            # optional SMB client
@@ -61,7 +62,7 @@ cp out/PrismMon icons/PrismMon.info      $D/Tools/
 cp out/bsdtest out/ugtest                $D/Tools/
 cp dist-src/WHDLoadHooks.rexx            $D/Tools/        # WHDLoad hooks (installer + by hand)
 cp out/small/PrismNet                    $D/Tools/Small/  # the core for 1-2 MB machines
-cp out/ping out/traceroute out/nslookup out/httpbench $D/Tools/Net/
+cp out/ping out/traceroute out/nslookup out/httpbench out/wget out/ftp out/rsh $D/Tools/Net/
 cp tools/bench/benchserver.py tools/bench/namequery.py $D/Tools/Net/
 cp -r config/ENVARC-PrismNet/.           $D/Storage/PrismNet/
 cp dist-src/openvpn/*.script dist-src/openvpn/StartVPN dist-src/openvpn/ReadMe $D/Storage/OpenVPN/   # AmiOpenVPN hooks

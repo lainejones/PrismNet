@@ -1,0 +1,11 @@
+tester
+test pass
+get data.bin ftppasv.bin
+ascii
+get text1 "with space"
+put "with space" textback
+binary
+get text1 textcr
+put textcr textcr
+delete text2
+bye

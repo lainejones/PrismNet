@@ -1,0 +1,327 @@
+; wget, ftp and rsh against test/host/clientsrv.py on the host (10.0.2.2; the gate
+; starts it), and wget over https to the internet. The gate compares the files in
+; DH0:PrismNet/nc with the originals. Written out by hand-sized steps: every
+; command's return code gives a PASS or FAIL line.
+FailAt 30
+Copy DH0:PrismNet/cfg/dhcp ENV:PrismNet ALL QUIET
+C:PrismNet START >DH0:PrismNet/clients.log
+DH0:PrismNet/net/ping 10.0.2.2 COUNT=1 QUIET >NIL:
+If NOT EXISTS DH0:PrismNet/nc
+  MakeDir DH0:PrismNet/nc
+EndIf
+CD DH0:PrismNet/nc
+Assign AmiSSL: SYS:AmiSSL
+Assign LIBS: AmiSSL:Libs ADD
+Echo "--- wget plain" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget http://10.0.2.2:18080/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget plain -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget plain -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget -c complete" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -c http://10.0.2.2:18080/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget -c complete -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget -c complete -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget second copy" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -q 10.0.2.2:18080/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget second copy -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget second copy -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS data.bin.1
+  Echo "wget keeps the first file -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget keeps the first file -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget carries on by itself" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O cut.bin http://10.0.2.2:18080/cut.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget carries on by itself -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget carries on by itself -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget from the start again" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O norange.bin http://10.0.2.2:18080/norange.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget from the start again -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget from the start again -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget chunked" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O chunk.bin http://10.0.2.2:18080/chunk.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget chunked -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget chunked -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget no length" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O close.bin http://10.0.2.2:18080/close.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget no length -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget no length -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget redirects" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -S -O redir.bin http://10.0.2.2:18080/a/b/redir >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget redirects -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget redirects -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget to the output" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -q -O - http://10.0.2.2:18080/data.bin >out.bin
+If ERROR
+  Echo "wget to the output -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget to the output -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget -P" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -P RAM: http://10.0.2.2:18080/empty >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget -P -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget -P -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS RAM:empty
+  Echo "wget empty file -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget empty file -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget redirect loop" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O loop http://10.0.2.2:18080/loop >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget redirect loop -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget redirect loop -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget 404" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O no http://10.0.2.2:18080/nothing >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget 404 -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget 404 -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS no
+  Echo "wget 404 leaves no file -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget 404 leaves no file -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget name from the URL" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget http://10.0.2.2:18080/evil >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget name from the URL -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget name from the URL -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS evil
+  Echo "wget evil -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget evil -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget refused port" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -t 1 http://10.0.2.2:18099/x >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget refused port -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget refused port -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget unknown host" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -t 1 http://no.such.host.invalid/ >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget unknown host -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget unknown host -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget bad certificate" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -t 1 -O bad https://10.0.2.2:18443/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget bad certificate -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget bad certificate -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS bad
+  Echo "wget bad certificate no file -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget bad certificate no file -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget unchecked https" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget --no-check-certificate -O tls.bin https://10.0.2.2:18443/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget unchecked https -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget unchecked https -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- wget https internet" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O gh.txt https://raw.githubusercontent.com/lainejones/PrismNet/HEAD/LICENSE >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget https internet -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget https internet -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Search >NIL: gh.txt "GNU GENERAL PUBLIC LICENSE"
+If WARN
+  Echo "wget https right text -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget https right text -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- ftp anonymous script" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/ftp -v 10.0.2.2 18021 <DH0:PrismNet/t-ftpcmds1 >ftp1.txt
+If ERROR
+  Echo "ftp anonymous script -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp anonymous script -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+; (its mget names ../S:bad, which is not there: an error, and no file S:bad)
+If EXISTS S:bad
+  Echo "ftp names from the server -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp names from the server -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- ftp with a password" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/ftp -v 10.0.2.2 18021 <DH0:PrismNet/t-ftpcmds2 >ftp2.txt
+If ERROR
+  Echo "ftp with a password -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp with a password -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Search >NIL: ftp2.txt "test pass"
+If WARN
+  Echo "ftp hides the password -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp hides the password -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- ftp wrong password" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/ftp 10.0.2.2 18021 <DH0:PrismNet/t-ftpcmds3 >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "ftp wrong password -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp wrong password -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- ftp url" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/ftp ftp://10.0.2.2:18021/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "ftp url -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp url -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- ftp missing file" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/ftp ftp://10.0.2.2:18021/nofile >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "ftp missing file -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp missing file -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+If EXISTS nofile#?
+  Echo "ftp missing leaves nothing -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "ftp missing leaves nothing -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Type ftp1.txt ftp2.txt >>DH0:PrismNet/clients.log
+Echo "--- rsh" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/rsh -n -l laine 10.0.2.2 show me >rsh.txt
+If ERROR
+  Echo "rsh -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Search >NIL: rsh.txt "laine runs show me"
+If WARN
+  Echo "rsh output -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh output -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "some input" >in.txt
+Echo "--- rsh input" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/rsh 10.0.2.2 echo in <in.txt >rsh2.txt
+If ERROR
+  Echo "rsh input -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh input -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Search >NIL: rsh2.txt "got some input"
+If WARN
+  Echo "rsh sent the input -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh sent the input -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- rsh big" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/rsh -n 10.0.2.2 big >rshbig.bin
+If ERROR
+  Echo "rsh big -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh big -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- rsh refused" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/rsh -n -l nobody 10.0.2.2 x >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "rsh refused -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "rsh refused -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- Offline" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/Offline cnet.device >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "Offline -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "Offline -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- Online" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/Online cnet.device >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "Online -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "Online -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+Echo "--- Online no driver" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/Online nosuch.device >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "Online no driver -> PASS" >>DH0:PrismNet/clients.log
+Else
+  Echo "Online no driver -> FAIL" >>DH0:PrismNet/clients.log
+EndIf
+Wait 3
+Echo "--- wget after Online" >>DH0:PrismNet/clients.log
+DH0:PrismNet/net/wget -O again.bin http://10.0.2.2:18080/data.bin >>DH0:PrismNet/clients.log
+If ERROR
+  Echo "wget after Online -> FAIL" >>DH0:PrismNet/clients.log
+Else
+  Echo "wget after Online -> PASS" >>DH0:PrismNet/clients.log
+EndIf
+; twelve downloads: no memory lost
+Avail TOTAL FLUSH >T:a1
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+DH0:PrismNet/net/wget -q -O RAM:x http://10.0.2.2:18080/data.bin
+Delete >NIL: RAM:x
+Avail TOTAL FLUSH >T:a2
+Echo "memory before and after:" >>DH0:PrismNet/clients.log
+Type T:a1 T:a2 >>DH0:PrismNet/clients.log
+CD DH0:
+C:PrismNet STATUS >>DH0:PrismNet/clients.log
+C:PrismNet LOG >>DH0:PrismNet/clients.log
+C:PrismNet STOP >>DH0:PrismNet/clients.log

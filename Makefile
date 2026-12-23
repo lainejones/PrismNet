@@ -354,15 +354,30 @@ $(SERVERS):
 	$(CC) $(LDFLAGS) -s -o $@ $^
 
 # Network tools (plain bsdsocket clients, any stack)
-NETTOOLS = $(OUT)/ping $(OUT)/traceroute $(OUT)/nslookup $(OUT)/httpbench $(OUT)/NetCtl
-nettools: $(NETTOOLS)
-$(OBJ)/net/%.o: tools/net/%.c tools/net/nettools.h $(wildcard port/include/prismnet/*.h)
+NETTOOLS = $(OUT)/ping $(OUT)/traceroute $(OUT)/nslookup $(OUT)/httpbench $(OUT)/NetCtl $(OUT)/ftp $(OUT)/rsh $(OUT)/Online $(OUT)/Offline
+nettools: $(NETTOOLS) $(OUT)/wget
+$(OBJ)/net/%.o: tools/net/%.c tools/net/nettools.h tools/net/netclient.h $(wildcard port/include/prismnet/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPU) -Os -noixemul -Wall -Wno-pointer-sign -Iport/include -c -o $@ $<
 $(OUT)/ping: $(OBJ)/net/ping.o $(STDIO_OBJ)
 $(OUT)/traceroute: $(OBJ)/net/traceroute.o $(STDIO_OBJ)
 $(OUT)/httpbench: $(OBJ)/net/httpbench.o $(STDIO_OBJ)
 $(OUT)/NetCtl: $(OBJ)/net/netctl.o $(STDIO_OBJ)
+$(OUT)/ftp: $(OBJ)/net/ftp.o $(STDIO_OBJ)
+$(OUT)/rsh: $(OBJ)/net/rsh.o $(STDIO_OBJ)
+$(OUT)/Online: $(OBJ)/net/online.o $(STDIO_OBJ)
+$(OUT)/Offline: $(OBJ)/net/offline.o $(STDIO_OBJ)
+$(OBJ)/net/offline.o: tools/net/online.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPU) -Os -noixemul -Wall -Wno-pointer-sign -Iport/include -DOFFLINE -c -o $@ $<
+# wget: https through AmiSSL when its SDK is there (see update:), else http only
+WGET_SSL = $(if $(wildcard $(AMISSL_INC)),-DWGET_SSL -I"$(AMISSL_INC)")
+$(OBJ)/net/wget.o: tools/net/wget.c tools/net/netclient.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPU) -Os -noixemul -fomit-frame-pointer -Wall -Wno-pointer-sign $(WGET_SSL) -c -o $@ $<
+$(OUT)/wget: $(OBJ)/net/wget.o $(STDIO_OBJ)
+	@mkdir -p $(OUT)
+	$(CC) $(LDFLAGS) -s -o $@ $^
 $(OUT)/nslookup: $(OBJ)/net/nslookup.o $(OBJ)/port/pnclient.o $(STDIO_OBJ)
 $(NETTOOLS):
 	@mkdir -p $(OUT)

@@ -41,7 +41,8 @@ What you get
   newer PrismNet is out and can install it.
 - WHDLoad games: the installer can switch the network off while a game runs
   and back on when you quit it (some games hang otherwise).
-- Tools: ping, traceroute, nslookup, httpbench.
+- Tools: ping, traceroute, nslookup, wget (http and https), ftp, rsh,
+  Online, Offline, httpbench.
 - An AmigaGuide manual.
 
 Memory is taken as needed within a budget: about 290 KB while running, or

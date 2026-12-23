@@ -5,7 +5,7 @@
 ; PrismMon monitor where you choose, then writes a first configuration to
 ; ENVARC:PrismNet. Run it again to update or to remove PrismNet.
 ;
-; Another stack's files that PrismNet replaces (libraries, ping, traceroute)
+; Another stack's files that PrismNet replaces (libraries, ping, traceroute, ftp ...)
 ; are saved in C:Backup - the first backup is never overwritten, and
 ; "Remove PrismNet" puts them back.
 ; -------------------------------------------------------------------------
@@ -123,7 +123,7 @@
         (run "Delete >NIL: SYS:Storage/OpenVPN SYS:Storage/OpenVPN.info ALL QUIET"))
     ; network tools: delete only PrismNet's, then put back another stack's
     ; copy the installer saved in C:Backup
-    (foreach "C" "(ping|traceroute|nslookup)"
+    (foreach "C" "(ping|traceroute|nslookup|wget|ftp|rsh|Online|Offline)"
         (set nm @each-name)
         (set tool (tackon "C:" nm))
         (if (exists tool (noreq))
@@ -250,22 +250,23 @@
                        "Tools/Small/PrismNet or C/PrismNet from the archive to C:.")
                  (choices "Small core" "Standard core") (default 1))))
 
-; network tools (ping, traceroute, nslookup). Another stack may have its own
-; in C: (Roadshow ships ping and traceroute): ask about each one now; the old
+; network tools (ping, traceroute, nslookup, wget, ftp, rsh, Online, Offline). Another
+; stack may have its own in C: (Roadshow ships most of them): ask about each one now; the old
 ; one is saved in C:Backup when it is replaced, so "Remove PrismNet" can put it back.
 (set kept " ")
 (set replaced " ")
-(foreach "C" "(ping|traceroute|nslookup)"
+(foreach "C" "(ping|traceroute|nslookup|wget|ftp|rsh|Online|Offline)"
     (set nm @each-name)
     (set tool (tackon "C:" nm))
     (if (exists tool (noreq))
         (if (<> 0 (run (cat "Search >NIL: " tool " \"PrismNet\"") (safe)))
-            (if (askbool (prompt (cat tool " is already there, from another TCP/IP stack.\n\n"
+            (if (askbool (prompt (cat tool " is already there, and it is not PrismNet's.\n\n"
                                       "Replace it with PrismNet's " nm "?"))
                          (help (cat "PrismNet's " nm " works with any AmiTCP-compatible stack. "
                                     "Yours is saved in C:Backup, and \"Remove PrismNet\" "
-                                    "puts it back."))
-                         (choices "Replace" "Keep mine") (default 1))
+                                    "puts it back."
+                                    (if (patmatch "wget" nm) "\n\nGNU wget has more options: keep it if your scripts use them." "")))
+                         (choices "Replace" "Keep mine") (default (if (patmatch "wget" nm) 0 1)))
                 (set replaced (cat replaced nm " "))
                 (set kept (cat kept nm " "))))))
 
@@ -654,7 +655,7 @@
 ; a drawer made here gets this Workbench's own drawer icon (ENV:Sys/def_drawer.info)
 (if (not (exists "SYS:Storage/OpenVPN" (noreq))) (makedir "SYS:Storage/OpenVPN" (infos)))
 (copyfiles (source "Storage/OpenVPN") (dest "SYS:Storage/OpenVPN") (all) (nogauge))
-(foreach "C" "(ping|traceroute|nslookup)"
+(foreach "C" "(ping|traceroute|nslookup|wget|ftp|rsh|Online|Offline)"
     (set nm @each-name)
     (set tool (tackon "C:" nm))
     (if (not (patmatch (cat "#? " nm " #?") kept))

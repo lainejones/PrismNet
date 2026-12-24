@@ -19,6 +19,11 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.24** (2026-12-24): Downloads from a server that sends a few segments
+  and then waits for an acknowledgement, such as QEMU's built-in network or
+  an old server, no longer lose a few tenths of a second at the start:
+  PrismNet acknowledges at once when the sender has stopped. Thanks to the
+  QEMU user who measured it.
 - **1.0.23** (2026-12-23): New network tools: `wget` (http, and https with
   AmiSSL 5), `ftp`, `rsh`, `Online` and `Offline`. The installer asks before
   it replaces another program of the same name.

@@ -1,18 +1,18 @@
 PrismNet pre-deploy gate: PASSED
-date 2026-12-23 11:27, commit 301b8ba (+ uncommitted changes), existing out/, machine "PrismNet test"
+date 2026-12-24 13:58, commit ed9a1f2 (+ uncommitted changes), fresh build, machine "PrismNet test"
 
 test        result  notes
 ----------  ------  -----
 t-pingstop  PASS    1 pass/0 fail
-t-stack     PASS    2 pass/0 fail, stack peak 5912/16384
-t-rsq       PASS    2 pass/0 fail, stack peak 5912/16384
-t-rscfg     PASS    1 pass/0 fail, stack peak 5912/16384
-t-netctl    PASS    7 pass/0 fail, stack peak 5912/16384
-t-twonet    PASS    2 pass/0 fail, stack peak 5912/16384
-t-latedev   PASS    6 pass/0 fail, stack peak 5912/16384
-t-config    PASS    3 pass/0 fail, stack peak 5912/16384
-t-stress    PASS    2 pass/0 fail, stack peak 5912/16384
-t-clients   PASS    65 pass/0 fail, stack peak 5912/16384
+t-stack     PASS    2 pass/0 fail, stack peak 5916/16384
+t-rsq       PASS    2 pass/0 fail, stack peak 5916/16384
+t-rscfg     PASS    1 pass/0 fail, stack peak 5916/16384
+t-netctl    PASS    7 pass/0 fail, stack peak 5916/16384
+t-twonet    PASS    2 pass/0 fail, stack peak 5916/16384
+t-latedev   PASS    6 pass/0 fail, stack peak 5916/16384
+t-config    PASS    3 pass/0 fail, stack peak 5916/16384
+t-stress    PASS    2 pass/0 fail, stack peak 5916/16384
+t-clients   PASS    65 pass/0 fail, stack peak 5916/16384
 t-update    PASS    1 pass/0 fail
 
 OK to deploy; then on one real machine: start, ping, STOP, restart, a download, STATUS.

@@ -27,6 +27,7 @@
 #include "lwip/netif.h"
 #include "lwip/dhcp.h"
 #include "lwip/dns.h"
+#include "lwip/priv/tcp_priv.h"       /* quick_ack(): the active pcbs and TF_ACK_DELAY */
 #include "lwip/apps/netbiosns.h"
 #include "lwip/apps/mdns.h"
 #include "lwip/apps/sntp.h"
@@ -2228,6 +2229,55 @@ static LONG netcfg(struct PnReq *r, LONG *err)
     return n;
 }
 
+
+/* ---- quick ACK --------------------------------------------------------
+ * PN_ACK_EVERY (8) defers ACKs while a stream is coming in, which saves a
+ * driver write per segment on a 68000. A sender whose window has run out
+ * then waits for our ACK, and lwIP's delayed-ACK timer only fires every
+ * 250 ms: QEMU's and WinUAE's slirp open with a window of one or two
+ * segments and lost about 0.7 s at the start of every download to this
+ * (reported by a QEMU user, 2026-12). So: when a connection has an ACK
+ * pending and nothing new has arrived on it for PN_QUICKACK_MS, the sender
+ * is waiting for us - ACK now. While data keeps coming the rule never
+ * fires, so a stream still gets one ACK per 8 segments. */
+#define PN_QUICKACK_MS 20
+#define PN_QUICKACK_N  16
+static struct { struct tcp_pcb *pcb; u32_t rcv_nxt, since; } qa[PN_QUICKACK_N];
+
+/* TRUE while some connection still has an ACK on hold: wake soon */
+static BOOL quick_ack(u32_t now)
+{
+    struct tcp_pcb *pcb;
+    BOOL pending = FALSE;
+    int i;
+
+    for (i = 0; i < PN_QUICKACK_N; i++) {   /* drop entries that no longer wait */
+        if (!qa[i].pcb) continue;
+        for (pcb = tcp_active_pcbs; pcb && pcb != qa[i].pcb; pcb = pcb->next) ;
+        if (!pcb || !(pcb->flags & TF_ACK_DELAY)) qa[i].pcb = NULL;
+    }
+    for (pcb = tcp_active_pcbs; pcb; pcb = pcb->next) {
+        int free = -1;
+        if (!(pcb->flags & TF_ACK_DELAY)) continue;
+        for (i = 0; i < PN_QUICKACK_N && qa[i].pcb != pcb; i++)
+            if (!qa[i].pcb && free < 0) free = i;
+        if (i == PN_QUICKACK_N) {           /* first seen with an ACK on hold */
+            if (free < 0) continue;         /* table full: the 250 ms timer will do */
+            i = free;
+            qa[i].pcb = pcb; qa[i].rcv_nxt = pcb->rcv_nxt; qa[i].since = now;
+        } else if (qa[i].rcv_nxt != pcb->rcv_nxt) {   /* data still arriving */
+            qa[i].rcv_nxt = pcb->rcv_nxt; qa[i].since = now;
+        } else if ((s32_t)(now - qa[i].since) >= PN_QUICKACK_MS) {
+            tcp_ack_now(pcb);
+            tcp_output(pcb);
+            qa[i].pcb = NULL;
+            continue;
+        }
+        pending = TRUE;
+    }
+    return pending;
+}
+
 int main(void)
 {
     LONG args[A_COUNT] = { 0 };
@@ -2444,6 +2494,7 @@ int main(void)
         ULONG wait = (1UL << core_port->mp_SigBit) | pn_timer_sigmask() | SIGBREAKF_CTRL_C;
         struct PnReq *r;
         u32_t sleep;
+        BOOL quick;
 
         PROF(0);
         while ((r = (struct PnReq *)GetMsg(core_port)) != NULL)
@@ -2473,6 +2524,7 @@ int main(void)
         PROF(4);
         sock_check_events();
         netif_poll_all();               /* loopback output made during this pass */
+        quick = quick_ack(sys_now());
         PROF(5);
 
 #ifdef PN_DIAGPORT
@@ -2492,6 +2544,8 @@ int main(void)
             if (sleep == 0)  sleep = 1;
             pn_timer_arm(sleep);
         }
+        if (quick)
+            pn_timer_arm(PN_QUICKACK_MS);   /* kept if the timer is due sooner anyway */
         PROF(6);
         PROF_REPORT();
         DIAG(stage, 2); DIAG(waitmask, wait); DIAG(timer_busy, pn_timer_armed());

@@ -72,9 +72,18 @@ The profiling build showed where a received frame's time went: lwIP input about
    sat two bytes off a longword, and a 68020/030 needs two bus cycles for each such
    longword - in the checksum, in lwIP's header reads, in the copy to the program.
 2. **Fewer ACKs on Ethernet**: every 8 full segments instead of 2 (`PN_ACK_EVERY`,
-   `tcp_ack()` in `tcp_priv.h`), but at once for a segment with PSH, so a sender
-   with a small window never waits for the delayed-ACK timer. Serial links keep
-   lwIP's 2.
+   `tcp_ack()` in `tcp_priv.h`), but at once for a segment with PSH. Serial links
+   keep lwIP's 2. That PSH rule is not enough for a sender that sets PSH only at
+   the end of a buffer and opens with a window of one or two segments: QEMU's
+   libslirp does both, and a QEMU user measured about 0.7 s lost at the start of
+   every download (2026-12) while the sender waited for lwIP's 250 ms delayed-ACK
+   timer. Since then the core also acknowledges at once when a connection has an
+   ACK on hold and nothing new has arrived on it for 20 ms (`quick_ack()` in
+   `core/core.c`): a sender that has stopped is waiting for us, a stream that is
+   still coming never trips it. WinUAE's older slirp sets PSH on most segments,
+   so the stall does not show there and the change measured neutral in WinUAE
+   (64 KB: 348 -> 393 KB/s, 4 MB: 615 -> 623 KB/s, both within scatter); it waits
+   for a retest in QEMU.
 3. **A 24-segment receive window with 32 driver reads queued** (was 8 and 8). A
    bigger window with too few reads made the driver drop bursts (290-460 KB/s);
    the read count alone changed nothing.

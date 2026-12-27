@@ -6,6 +6,7 @@
 #define PRISMNET_LWIPHOOKS_H
 
 #include "lwip/ip_addr.h"
+#include "lwip/err.h"
 
 u32_t prismnet_tcp_isn(const ip_addr_t *local_ip, u16_t local_port,
                        const ip_addr_t *remote_ip, u16_t remote_port);
@@ -22,5 +23,12 @@ const ip4_addr_t *pn_route_gw(struct netif *netif, const ip4_addr_t *dest);
  * the default route. NULL = the subnet itself. */
 struct netif *pn_route_netif_first(const ip4_addr_t *dest);
 const ip4_addr_t *pn_route_gw_onlink(struct netif *netif, const ip4_addr_t *dest);
+
+/* Urgent data (core/csock.c): URG flag and pointer on the segment that carries
+ * a byte sent with MSG_OOB; an incoming URG marks the socket for WaitSelect's
+ * exception set and FD_OOB. */
+struct pbuf; struct tcp_hdr; struct tcp_pcb;
+u32_t *pn_tcp_out_urg(struct pbuf *p, struct tcp_hdr *hdr, const struct tcp_pcb *pcb, u32_t *opts);
+err_t pn_tcp_in_urg(struct tcp_pcb *pcb, struct tcp_hdr *hdr, struct pbuf *p);
 
 #endif

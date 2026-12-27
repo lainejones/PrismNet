@@ -45,6 +45,8 @@
 #define SF_ASYNC       0x0080
 #define SF_OLDSOCKADDR 0x0100   /* app uses 4.3BSD sockaddr (no sin_len) */
 #define SF_BOUND       0x0200
+#define SF_URG_TX      0x0400   /* TCP: urg_seq names a byte sent with MSG_OOB */
+#define SF_OOB         0x0800   /* TCP: urgent data arrived, not yet read with MSG_OOB */
 
 struct PnDgram {
     struct PnDgram *next;
@@ -84,6 +86,7 @@ struct PnSock {
     ULONG              eventmask;   /* SO_EVENTMASK: FD_* the owner wants */
     ULONG              ev_reported; /* conditions already signalled (edge detect) */
     ULONG              events;      /* pending, collected by GetSocketEvents */
+    u32_t              urg_seq;     /* TCP: sequence number of the last MSG_OOB byte (SF_URG_TX) */
 };
 
 struct PnClient {

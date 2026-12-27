@@ -530,6 +530,12 @@ const ip4_addr_t *pn_route_gw(struct netif *netif, const ip4_addr_t *dest)
     return NULL;
 }
 struct netif *pn_route_netif_first(const ip4_addr_t *dest) { (void)dest; return NULL; }
+/* ... and the socket layer's urgent-data hooks; pntest has no sockets. */
+struct tcp_hdr;
+u32_t *pn_tcp_out_urg(struct pbuf *p, struct tcp_hdr *hdr, const struct tcp_pcb *pcb, u32_t *opts)
+{ (void)p; (void)hdr; (void)pcb; return opts; }
+err_t pn_tcp_in_urg(struct tcp_pcb *pcb, struct tcp_hdr *hdr, struct pbuf *p)
+{ (void)pcb; (void)hdr; (void)p; return ERR_OK; }
 const ip4_addr_t *pn_route_gw_onlink(struct netif *netif, const ip4_addr_t *dest)
 {
     (void)netif; (void)dest;

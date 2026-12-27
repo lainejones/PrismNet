@@ -21,6 +21,8 @@
 #include "lwip/pbuf.h"
 #include "lwip/memp.h"
 #include "lwip/stats.h"
+#include "lwip/prot/tcp.h"
+#include "lwip/priv/tcp_priv.h"
 
 #include "core.h"
 
@@ -793,6 +795,10 @@ static BOOL op_send(struct PnClient *c, struct PnSock *s, struct PnReq *r)
         r->progress += n;
         wrote = TRUE;
     }
+    if (wrote && (r->a[2] & PN_MSG_OOB)) {        /* the last byte written is urgent */
+        s->urg_seq = s->pcb.tcp->snd_lbb - 1;
+        s->flags |= SF_URG_TX;
+    }
     if (wrote)
         tcp_output(s->pcb.tcp);
     if (r->progress >= len)
@@ -844,6 +850,8 @@ static BOOL op_recv(struct PnSock *s, struct PnReq *r)
     /* TCP */
     if (s->flags & SF_LISTENING)
         REPLY(-1, PN_ENOTCONN);
+    if (flags & PN_MSG_OOB)                      /* urgent data is kept in line; this reads it */
+        s->flags &= ~SF_OOB;
     while (s->rxq && r->progress < len) {
         u32_t want = len - r->progress;
         u16_t n = s->rxq->tot_len < want ? s->rxq->tot_len : (u16_t)(want > 0xffff ? 0xffff : want);
@@ -1255,6 +1263,43 @@ BOOL sock_op(struct PnClient *c, struct PnReq *r)
 }
 
 /* ---------------------------------------------------------------------- */
+/* urgent data (lwIP hooks)                                                 */
+/* ---------------------------------------------------------------------- */
+
+/* Outgoing segment: if it carries the byte a send(MSG_OOB) ended with, mark it
+ * URG with the pointer just past that byte (what BSD stacks send). Called by
+ * tcp_output_segment before the checksum; opts is passed through untouched. */
+u32_t *pn_tcp_out_urg(struct pbuf *p, struct tcp_hdr *hdr, const struct tcp_pcb *pcb, u32_t *opts)
+{
+    struct PnSock *s;
+
+    if (pcb && pcb->state != LISTEN && (s = (struct PnSock *)pcb->callback_arg) != NULL &&
+        (s->flags & SF_URG_TX)) {
+        u32_t seq = lwip_ntohl(hdr->seqno);
+        u32_t end = seq + (p->tot_len - TCPH_HDRLEN_BYTES(hdr));
+
+        if (TCP_SEQ_LT(s->urg_seq, pcb->lastack))       /* acknowledged: over */
+            s->flags &= ~SF_URG_TX;
+        else if (TCP_SEQ_LEQ(seq, s->urg_seq) && TCP_SEQ_LT(s->urg_seq, end)) {
+            TCPH_SET_FLAG(hdr, TCP_URG);
+            hdr->urgp = lwip_htons((u16_t)(s->urg_seq - seq + 1));
+        }
+    }
+    return opts;
+}
+
+/* Incoming segment for a connection: URG with data marks the socket. The data
+ * itself stays in the stream (SO_OOBINLINE behaviour); recv(MSG_OOB) reads it
+ * and clears the mark. Never drops the segment. */
+err_t pn_tcp_in_urg(struct tcp_pcb *pcb, struct tcp_hdr *hdr, struct pbuf *p)
+{
+    if ((TCPH_FLAGS(hdr) & TCP_URG) && p->tot_len > 0 && pcb->callback_arg &&
+        pcb->state >= ESTABLISHED && pcb->state <= LAST_ACK)
+        ((struct PnSock *)pcb->callback_arg)->flags |= SF_OOB;
+    return ERR_OK;
+}
+
+/* ---------------------------------------------------------------------- */
 /* WaitSelect                                                               */
 /* ---------------------------------------------------------------------- */
 
@@ -1263,7 +1308,7 @@ BOOL sock_select(struct PnClient *c, struct PnReq *r, BOOL final)
     LONG nfds = (LONG)r->a[0];
     ULONG *rd = (ULONG *)r->a[1], *wr = (ULONG *)r->a[2], *ex = (ULONG *)r->a[3];
     const ULONG *tv = (const ULONG *)r->a[4];
-    ULONG ro[PN_MAX_DTABLESIZE / 32], wo[PN_MAX_DTABLESIZE / 32];
+    ULONG ro[PN_MAX_DTABLESIZE / 32], wo[PN_MAX_DTABLESIZE / 32], eo[PN_MAX_DTABLESIZE / 32];
     LONG fd, n = 0, words;
 
     if (nfds < 0)
@@ -1279,6 +1324,7 @@ BOOL sock_select(struct PnClient *c, struct PnReq *r, BOOL final)
     words = (nfds + 31) / 32;
     memset(ro, 0, sizeof(ro));
     memset(wo, 0, sizeof(wo));
+    memset(eo, 0, sizeof(eo));
 
     for (fd = 0; fd < nfds; fd++) {
         ULONG bit = 1UL << (fd & 31);
@@ -1294,6 +1340,7 @@ BOOL sock_select(struct PnClient *c, struct PnReq *r, BOOL final)
             REPLY(-1, PN_EBADF);
         if (want_r && readable(s)) { ro[w] |= bit; n++; }
         if (want_w && writable(s)) { wo[w] |= bit; n++; }
+        if (want_e && (s->flags & SF_OOB)) { eo[w] |= bit; n++; }
     }
 
     if (!final && n == 0) {
@@ -1309,7 +1356,7 @@ BOOL sock_select(struct PnClient *c, struct PnReq *r, BOOL final)
     }
     if (rd) memcpy(rd, ro, words * 4);
     if (wr) memcpy(wr, wo, words * 4);
-    if (ex) memset(ex, 0, words * 4);
+    if (ex) memcpy(ex, eo, words * 4);
     REPLY(n, 0);
 }
 
@@ -1334,6 +1381,7 @@ void sock_check_events(void)
         if (s->rxq || s->dg_head)                        cond |= FD_READ_;
         if (s->acc_count > 0)                            cond |= FD_ACCEPT_;
         if (s->so_error)                                 cond |= FD_ERROR_;
+        if (s->flags & SF_OOB)                           cond |= FD_OOB_;
         if (s->type == PN_SOCK_STREAM) {
             if (s->flags & SF_CONNECTED)                 cond |= FD_CONNECT_;
             if (s->flags & SF_RD_EOF)                    cond |= FD_CLOSE_;

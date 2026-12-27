@@ -19,6 +19,11 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.25** (2026-12-27): Urgent data: `send()` with `MSG_OOB` now sets
+  TCP's urgent flag, and urgent data that arrives shows in `WaitSelect`'s
+  exception set and as an `FD_OOB` socket event until it is read. Found with
+  the independent bsdsocktest suite, which PrismNet now passes but for the
+  parts that need a "networks" database.
 - **1.0.24** (2026-12-24): Downloads from a server that sends a few segments
   and then waits for an acknowledgement, such as QEMU's built-in network or
   an old server, no longer lose a few tenths of a second at the start:

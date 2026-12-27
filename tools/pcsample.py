@@ -8,7 +8,7 @@ program, a library), from NetHarness TASKS / LIBS. Both watched tasks are report
 calls run core code in the caller's task. Run with MSYS_NO_PATHCONV=1 from Git Bash."""
 import struct, subprocess, sys, collections, bisect
 
-NL = 24
+NL = 64
 path, symf, base, size = sys.argv[1], sys.argv[2], int(sys.argv[3], 0), int(sys.argv[4], 0)
 top = int(sys.argv[5]) if len(sys.argv) > 5 else 25
 ranges = []
@@ -50,8 +50,10 @@ def where(pc):
 for k in (1, 2):
     if not recs[k]:
         continue
-    hits = collections.Counter(where(r[pck]) for r in recs[k])
+    # a task that has used the FPU has its FPU state saved before the PC: find its own PC word
+    pk = max(range(NL), key=lambda w: sum(inside(r[w]) for r in recs[k]))
+    hits = collections.Counter(where(r[pk]) for r in recs[k])
     n = len(recs[k])
-    print('\n== task %d: %d samples' % (k, n))
+    print('\n== task %d: %d samples (PC = word %d)' % (k, n, pk))
     for name, c in hits.most_common(top):
         print('%6.1f%%  %5d  %s' % (100.0 * c / n, c, name))

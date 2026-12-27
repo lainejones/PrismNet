@@ -2425,6 +2425,10 @@ int main(void)
     }
     pn_mem_init(config.mem_budget);
     lwip_init();
+    {   /* nothing can damage a packet between this stack and itself: no checksums on lo0 */
+        struct netif *lo = netif_find("lo0");
+        if (lo) NETIF_SET_CHECKSUM_CTRL(lo, NETIF_CHECKSUM_DISABLE_ALL);
+    }
 
     /* ---- interfaces ---- */
     /* room for the most interfaces: AddInterfaceTagList can add one later,

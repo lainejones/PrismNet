@@ -197,6 +197,9 @@ void pn_sntp_set(unsigned long sec, unsigned long us);   /* core/core.c */
 /* bsdsocket code uses the NDK's htons/htonl; keep lwIP's names prefixed */
 #define LWIP_DONT_PROVIDE_BYTEORDER_FUNCTIONS 1
 
+/* Checksums can be switched per interface: loopback needs none (core.c). */
+#define LWIP_CHECKSUM_CTRL_PER_NETIF 1
+
 /* ---- checksums: in software, the sum itself in 68000 asm (port/chksum.S) ---- */
 unsigned short pn_chksum(const void *dataptr, int len);
 #ifdef PN_PROFILE

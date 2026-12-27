@@ -273,6 +273,32 @@ is a few per cent per item (the receive queue, the per-frame driver calls, the
 clock read), or skipping the receive checksum on Ethernet, which was measured
 before at about 5 % and kept on: it is what catches a driver or bus fault.
 
+## Loopback against AmiNetXDuo (2026-12-27, 1.0.25)
+
+TCP over 127.0.0.1 with bsdsocktest 0.2.3's throughput tests (8 KB calls), both
+stacks on the same emulated machines in WinUAE, no network hardware involved:
+
+| Machine | PrismNet 1.0.25 | AmiNetXDuo 1.0.0 (68000 build / 68020 build) |
+|---|---:|---:|
+| 68030 cycle-exact | 850-866 KB/s | 1520 / 1625 KB/s |
+| 68030 JIT | 32-38 MB/s | - / 47-57 MB/s |
+
+A ping over loopback takes PrismNet a third of the time (0.06 against 0.19 ms
+under JIT); it idles in 277 KB where theirs takes about 390 KB (68000 build) or
+610 KB (68020 build).
+
+Skipping the checksums on the loopback interface (nothing can damage a packet
+between the stack and itself) brings PrismNet to **1050 KB/s** (+22 %) on the
+cycle-exact machine. The profile of what is left, sampled in the test program's
+task (socket calls run the core's code there): about 31 % memory copies (three
+per byte: into the send queue, lwIP's copy across the loopback, out to the
+program), 20 % lwIP's TCP/IP input and output per 1460-byte segment, 15 %
+allocating and freeing a packet buffer and heap blocks per segment, the rest
+semaphores, signals and small helpers. No single hot spot is left; the next
+steps would be a loopback that hands the pbuf across without copying it, and
+fewer allocations per segment. Whether the real-network path differs as much is
+not measured yet (same card, both stacks, on a real machine).
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on
@@ -286,7 +312,9 @@ before at about 5 % and kept on: it is what catches a driver or bus fault.
   (TASK2 may be a name prefix ending in `*`, written `**` inside quotes) records the
   saved context of each watched task whenever it has just been pre-empted;
   `MSYS_NO_PATHCONV=1 python tools/pcsample.py file out/PrismNet.sym CODEBASE CODESIZE`
-  maps the PCs onto functions (CODEBASE/CODESIZE from NetHarness `TASKS`). Code outside
+  maps the PCs onto functions (CODEBASE/CODESIZE from NetHarness `TASKS`). It records
+  64 longwords and finds each task's PC by itself: a task that has used the FPU
+  has its FPU state saved before the PC. Code outside
   the core shows up as addresses; NetHarness `DISASM`/`PEEK` tell what they are.
 - `make diag`: `out/diag/PrismNet` publishes its loop state in a public port
   `PrismNet.diag`; `out/diag/pndiag` reads it **without** messaging the core (so it

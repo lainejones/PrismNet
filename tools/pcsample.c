@@ -24,7 +24,7 @@
 #include <proto/dos.h>
 #include <string.h>
 
-#define NL 24
+#define NL 64
 extern struct ExecBase *SysBase;
 
 /* a task whose name starts with prefix, in the ready or waiting list */

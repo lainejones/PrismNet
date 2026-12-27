@@ -188,6 +188,11 @@ void pn_sntp_set(unsigned long sec, unsigned long us);   /* core/core.c */
 /* PrismNet's own: which interface's subnet, or a static route more specific */
 #define PN_HOOK_IP4_ROUTE_FIRST(dest)           pn_route_netif_first(dest)
 #define PN_HOOK_ETHARP_GW_ONLINK(netif, dest)   pn_route_gw_onlink(netif, dest)
+/* Urgent data (send/recv MSG_OOB, WaitSelect's exception set): lwIP itself
+ * ignores TCP's URG flag, so the socket layer sets it on the way out and
+ * notices it on the way in (core/csock.c). */
+#define LWIP_HOOK_TCP_OUT_ADD_TCPOPTS(p, hdr, pcb, opts)              pn_tcp_out_urg(p, hdr, pcb, opts)
+#define LWIP_HOOK_TCP_INPACKET_PCB(pcb, hdr, optlen, opt1len, opt2, p) pn_tcp_in_urg(pcb, hdr, p)
 
 /* bsdsocket code uses the NDK's htons/htonl; keep lwIP's names prefixed */
 #define LWIP_DONT_PROVIDE_BYTEORDER_FUNCTIONS 1

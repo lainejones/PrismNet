@@ -165,6 +165,8 @@ struct PnHostBuf {
 #define PN_MAX_IFACES 4
 #endif
 
+#define PN_IP6_PER_IF 3
+
 struct PnIfStatus {
     char    name[16];
     char    device[64];
@@ -223,6 +225,9 @@ struct PnStatus {
     ULONG   clock_syncs;                    /* answers applied so far */
     char    clock_server[48];
     char    waiting[128];                   /* 1.0.21: interfaces whose driver isn't there yet, "wifi0 (zzwifi.device)" */
+    /* 1.1: IPv6 addresses per interface, 16 bytes each + a state byte:
+     * 0 none, 1 being checked (duplicate address detection), 2 in use */
+    UBYTE   ip6[PN_MAX_IFACES][PN_IP6_PER_IF][17];
 };
 #define PN_STATUS_V1_SIZE  ((ULONG)&((struct PnStatus *)0)->ifx)
 

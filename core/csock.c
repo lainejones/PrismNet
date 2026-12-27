@@ -667,7 +667,7 @@ static BOOL op_listen(struct PnSock *s, struct PnReq *r)
     if (!s->pcb.tcp || (s->flags & (SF_CONNECTED | SF_CONNECTING)))
         REPLY(-1, PN_EINVAL);
     if (!(s->flags & SF_BOUND)) {
-        e = tcp_bind(s->pcb.tcp, IP_ANY_TYPE, 0);
+        e = tcp_bind(s->pcb.tcp, IP4_ADDR_ANY, 0);
         if (e != ERR_OK)
             REPLY(-1, err2errno(e));
         s->flags |= SF_BOUND;

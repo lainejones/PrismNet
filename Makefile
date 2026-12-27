@@ -26,6 +26,7 @@ OBJ    ?= build/obj
 OUT    ?= out
 
 LWIP_SRC = $(wildcard lwip/src/core/*.c) $(wildcard lwip/src/core/ipv4/*.c) \
+           $(wildcard lwip/src/core/ipv6/*.c) \
            lwip/src/netif/ethernet.c \
            lwip/src/apps/sntp/sntp.c \
            $(wildcard lwip/src/apps/mdns/*.c)

@@ -67,7 +67,30 @@
 #define LWIP_ETHERNET               1
 #define ETHARP_SUPPORT_STATIC_ENTRIES 1
 #define LWIP_IPV4                   1
+/* IPv6: the standard build only (PN_SMALL stays IPv4; PN_NO_IPV6 leaves it out
+ * of a standard build). Addresses come from the router's advertisements; no
+ * fragments, no DHCPv6. Kept to what a host on a home network needs. */
+#if defined(PN_SMALL) || defined(PN_NO_IPV6)
 #define LWIP_IPV6                   0
+#else
+#define LWIP_IPV6                   1
+#define LWIP_IPV6_NUM_ADDRESSES     3   /* link-local, one global, one spare (a second prefix) */
+#define LWIP_IPV6_AUTOCONFIG        1
+#define LWIP_IPV6_MLD               1   /* the driver must pass our multicast groups up */
+#define LWIP_IPV6_FRAG              0
+#define LWIP_IPV6_REASS             0
+#define LWIP_IPV6_FORWARD           0
+#define LWIP_IPV6_DHCP6             0
+#define LWIP_ND6_NUM_NEIGHBORS      8
+#define LWIP_ND6_NUM_DESTINATIONS   8
+#define LWIP_ND6_NUM_PREFIXES       3
+#define LWIP_ND6_NUM_ROUTERS        2
+#define LWIP_ND6_QUEUEING           1
+#define MEMP_NUM_ND6_QUEUE          8
+#define LWIP_ND6_RDNSS_MAX_DNS_SERVERS 0   /* lwIP would overwrite the configured (IPv4) servers */
+#define MEMP_NUM_MLD6_GROUP         8
+#define LWIP_IPV6_SCOPES            1
+#endif
 #define LWIP_ICMP                   1
 #define LWIP_RAW                    1
 #define LWIP_UDP                    1

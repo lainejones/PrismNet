@@ -181,7 +181,7 @@ static BOOL hosts_lookup(const char *name, ULONG *addr, char *canon, int canonsi
 static void reply_host(struct PnReq *r, const char *name, ULONG addr_n)
 {
     ip_addr_t a;
-    ip_addr_set_ip4_u32(&a, addr_n);
+    ip_addr_set_ip4_u32_val(a, addr_n);
     fill_hostent((struct PnHostBuf *)r->a[1], name, &a);
     r->herror = 0;
     core_reply(r, 0, 0);
@@ -249,7 +249,7 @@ BOOL resolv_op(struct PnClient *c, struct PnReq *r)
     if (r->op == PNOP_GETHOSTBYADDR) {
         /* No reverse DNS in lwIP: the hosts file, then loopback. */
         ha = r->a[0];
-        ip_addr_set_ip4_u32(&addr, r->a[0]);
+        ip_addr_set_ip4_u32_val(addr, r->a[0]);
         if (hosts_lookup(NULL, &ha, canon, sizeof(canon))) {
             reply_host(r, canon, ha);
         } else if (ip4_addr_isloopback(ip_2_ip4(&addr))) {

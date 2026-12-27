@@ -539,6 +539,18 @@ static void fill_status(struct PnStatus *st)
             for (k = 0; k < SANAIF_NUM_TX; k++) if (s->tx[k].busy) x->tx_busy++;
             x->up_secs  = ifs[i].up_secs;
         }
+#if LWIP_IPV6
+        {
+            int k;
+            for (k = 0; k < PN_IP6_PER_IF && k < LWIP_IPV6_NUM_ADDRESSES; k++) {
+                u8_t state = netif_ip6_addr_state(&s->netif, k);
+                if (ip6_addr_isinvalid(state))
+                    continue;
+                memcpy(st->ip6[i][k], netif_ip6_addr(&s->netif, k)->addr, 16);
+                st->ip6[i][k][16] = ip6_addr_isvalid(state) ? 2 : 1;
+            }
+        }
+#endif
     }
     for (i = 0; i < config.nifs; i++)
         if (waiting & (1UL << i)) {
@@ -809,6 +821,30 @@ static void print_ip(const char *label, ULONG a, const char *suffix)
     printf("%s%s%s", label, ip4addr_ntoa(&x), suffix);
 }
 
+/* One IPv6 address in the usual short form (RFC 5952: the longest run of
+ * zero groups becomes "::"). Written here so the small build has it too. */
+static void print_ip6(const UBYTE *a)
+{
+    UWORD g[8];
+    int i, best = -1, bestlen = 1, run = -1, runlen = 0;
+
+    for (i = 0; i < 8; i++) {
+        g[i] = (UWORD)((a[2 * i] << 8) | a[2 * i + 1]);
+        if (g[i] == 0) {
+            if (run < 0) { run = i; runlen = 0; }
+            if (++runlen > bestlen) { best = run; bestlen = runlen; }
+        } else
+            run = -1;
+    }
+    printf("    address  ");
+    for (i = 0; i < 8; i++) {
+        if (i == best) { printf("::"); i += bestlen - 1; continue; }
+        printf(i == 7 || i + 1 == best ? "%x" : "%x:", (unsigned)g[i]);
+    }
+    printf("%s%s\n", (a[0] == 0xfe && (a[1] & 0xc0) == 0x80) ? " (link-local)" : " (from the router)",
+           a[16] == 1 ? ", being checked" : "");
+}
+
 /* Ask the running core for its status. 1 = ok, 0 = not running, -1 = no answer. */
 static int query_status(struct PnStatus *out)
 {
@@ -1007,6 +1043,12 @@ static void print_status(const struct PnStatus *st)
         print_ip("    address  ", is->ip, is->dhcp ? " (DHCP)" : " (static)");
         print_ip("  netmask ", is->netmask, "");
         print_ip("  gateway ", is->gateway, "\n");
+        {
+            int k;
+            for (k = 0; k < PN_IP6_PER_IF; k++)
+                if (st->ip6[i][k][16])
+                    print_ip6(st->ip6[i][k]);
+        }
         printf("    rx %lu pkts/%lu bytes (%lu dropped), tx %lu pkts/%lu bytes (%lu dropped)\n",
                (unsigned long)is->rx_packets, (unsigned long)is->rx_bytes,
                (unsigned long)is->rx_dropped, (unsigned long)is->tx_packets,
@@ -1197,7 +1239,7 @@ static void apply_nameservers(void)
     int i;
     for (i = 0; i < config.nns; i++) {
         ip_addr_t d;
-        ip_addr_set_ip4_u32(&d, config.nameservers[i]);
+        ip_addr_set_ip4_u32_val(d, config.nameservers[i]);
         dns_setserver((u8_t)i, &d);
     }
 }

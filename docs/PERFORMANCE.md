@@ -339,3 +339,20 @@ after each reset (up to 64 s) and returns to 2 s when a write completes. The res
 path is tested by forcing it every ~5 s during downloads, connects and uploads
 (`-DSANAIF_TEST_RESET=20`): all transfers complete. Whether it revives a genuinely
 stuck `cnet.device` has not been observed yet.
+
+## A4000 against AmiNetXDuo, same machine (2026-12-27)
+
+A4000, 68060, ZZ9000Net.device 2.4, Kickstart 3.2.3. The same script ran under
+each stack after a fresh boot: `httpbench` against the PC on the LAN (4 MB,
+8 downloads and 2 uploads) and AmiSpeedTest 0.8.
+
+| | PrismNet 1.0.24 | AmiNetXDuo 1.0.0 (68020 build) |
+|---|---:|---:|
+| LAN download | 2,035 / 2,061 KB/s | 2,901 / 2,903 KB/s |
+| LAN upload | 1,925 / 1,936 KB/s | 2,104 / 2,034 KB/s |
+| AmiSpeedTest download | 17,951 kbit/s | 24,044 kbit/s |
+| AmiSpeedTest upload | 16,881 kbit/s | 18,729 kbit/s |
+
+Download is 42 % behind, upload 7 %. No profile was taken in this run, so
+where the download time goes on this card is not known yet; the October
+profile above is the last one.

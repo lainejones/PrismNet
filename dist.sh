@@ -9,7 +9,7 @@ D=dist/PrismNet
 
 # Refuse to package binaries older than their sources (a forgotten "make").
 stale=""
-for pair in "out/PrismNet:core port lwip/src" "out/small/PrismNet:core port lwip/src" \
+for pair in "out/PrismNet:core port lwip/src" "out/small/PrismNet:core port lwip/src" "out/ipv6/PrismNet:core port lwip/src" \
             "out/bsdsocket.library:lib/bsdsocket.c lib/lib_start.S lib/support.S port/include/prismnet/pnmsg.h" \
             "out/usergroup.library:lib/usergroup.c lib/ug_start.S lib/support.S" \
             "out/PrismNetPrefs:tools/prismprefs.c tools/prefsshares_io.c tools/prefsshares_gui.c tools/prefsservices_io.c tools/prefsservices_gui.c tools/tabs.c" \
@@ -32,7 +32,7 @@ fi
 # everything but dist/aminet: the upload pair there may have been edited by
 # hand (the uploader's address) and must survive a rebuild
 rm -rf dist/PrismNet dist/PrismNet.info dist/PrismNet.readme
-mkdir -p $D/C $D/L $D/Libs $D/Devs $D/Prefs $D/Tools/Net $D/Tools/Small $D/Storage/PrismNet $D/Storage/DOSDrivers $D/Storage/Printer-OS3.1 $D/Storage/OpenVPN $D/Docs
+mkdir -p $D/C $D/L $D/Libs $D/Devs $D/Prefs $D/Tools/Net $D/Tools/Small $D/Tools/IPv6 $D/Storage/PrismNet $D/Storage/DOSDrivers $D/Storage/Printer-OS3.1 $D/Storage/OpenVPN $D/Docs
 
 # the installer says which version it installs
 sed "s/@VER@/$VER/" dist-src/Install_PrismNet > $D/Install_PrismNet
@@ -62,6 +62,7 @@ cp out/PrismMon icons/PrismMon.info      $D/Tools/
 cp out/bsdtest out/ugtest                $D/Tools/
 cp dist-src/WHDLoadHooks.rexx            $D/Tools/        # WHDLoad hooks (installer + by hand)
 cp out/small/PrismNet                    $D/Tools/Small/  # the core for 1-2 MB machines
+cp out/ipv6/PrismNet                     $D/Tools/IPv6/   # the core with IPv6 (make ipv6)
 cp out/ping out/traceroute out/nslookup out/httpbench out/wget out/ftp out/rsh $D/Tools/Net/
 cp tools/bench/benchserver.py tools/bench/namequery.py $D/Tools/Net/
 cp -r config/ENVARC-PrismNet/.           $D/Storage/PrismNet/

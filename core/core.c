@@ -566,6 +566,7 @@ static BOOL run_request(struct PnClient *c, struct PnReq *r)
     switch (r->op) {
     case PNOP_GETHOSTBYNAME:
     case PNOP_GETHOSTBYADDR:
+    case PNOP_GETHOST6:
         return resolv_op(c, r);
     case PNOP_GETHOSTNAME: {
         LONG len = (LONG)r->a[1];
@@ -717,7 +718,7 @@ static void service_pending(void)
         struct PnReq *r = node2req(n);
         struct PnClient *c;
 
-        if ((r->op == PNOP_GETHOSTBYNAME || r->op == PNOP_GETHOSTBYADDR) && r->progress) {
+        if ((r->op == PNOP_GETHOSTBYNAME || r->op == PNOP_GETHOSTBYADDR || r->op == PNOP_GETHOST6) && r->progress) {
             core_pend(r);               /* attached: completed by the DNS callback */
             continue;
         }
@@ -821,6 +822,7 @@ static void print_ip(const char *label, ULONG a, const char *suffix)
     printf("%s%s%s", label, ip4addr_ntoa(&x), suffix);
 }
 
+#if LWIP_IPV6
 /* One IPv6 address in the usual short form (RFC 5952: the longest run of
  * zero groups becomes "::"). Written here so the small build has it too. */
 static void print_ip6(const UBYTE *a)
@@ -844,6 +846,7 @@ static void print_ip6(const UBYTE *a)
     printf("%s%s\n", (a[0] == 0xfe && (a[1] & 0xc0) == 0x80) ? " (link-local)" : " (from the router)",
            a[16] == 1 ? ", being checked" : "");
 }
+#endif
 
 /* Ask the running core for its status. 1 = ok, 0 = not running, -1 = no answer. */
 static int query_status(struct PnStatus *out)
@@ -1043,12 +1046,14 @@ static void print_status(const struct PnStatus *st)
         print_ip("    address  ", is->ip, is->dhcp ? " (DHCP)" : " (static)");
         print_ip("  netmask ", is->netmask, "");
         print_ip("  gateway ", is->gateway, "\n");
+#if LWIP_IPV6
         {
             int k;
             for (k = 0; k < PN_IP6_PER_IF; k++)
                 if (st->ip6[i][k][16])
                     print_ip6(st->ip6[i][k]);
         }
+#endif
         printf("    rx %lu pkts/%lu bytes (%lu dropped), tx %lu pkts/%lu bytes (%lu dropped)\n",
                (unsigned long)is->rx_packets, (unsigned long)is->rx_bytes,
                (unsigned long)is->rx_dropped, (unsigned long)is->tx_packets,

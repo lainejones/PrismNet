@@ -53,6 +53,8 @@
 #define IP_HDRINCL_    2
 #define IP_TOS_        3
 #define IP_TTL_        4
+#define IPV6_UNICAST_HOPS_ 4
+#define IPV6_V6ONLY_   27
 
 /* GetSocketEvents() event bits */
 #define FD_ACCEPT_     0x01
@@ -100,6 +102,19 @@ BOOL sa_get(const UBYTE *sa, LONG len, ip_addr_t *ip, u16_t *port, BOOL *oldstyl
 {
     if (!sa || len < 8)
         return FALSE;
+#if LWIP_IPV6
+    if (sa[1] == PN_AF_INET6 && len >= 24) {    /* sockaddr_in6; the scope id may be left off */
+        ip6_addr_t *a6 = ip_2_ip6(ip);
+        IP_SET_TYPE(ip, IPADDR_TYPE_V6);
+        memcpy(a6->addr, sa + 8, 16);
+        ip6_addr_clear_zone(a6);
+        if (len >= 28 && sa[27] && ip6_addr_has_scope(a6, IP6_UNKNOWN))
+            ip6_addr_set_zone(a6, sa[27]);      /* sin6_scope_id = interface index */
+        *oldstyle = FALSE;
+        *port = (u16_t)((sa[2] << 8) | sa[3]);
+        return TRUE;
+    }
+#endif
     if (sa[1] != PN_AF_INET)
         return FALSE;
     *oldstyle = (sa[0] == 0);     /* 4.3BSD: UWORD family, high byte 0 */
@@ -116,6 +131,22 @@ void sa_put(UBYTE *sa, LONG *lenp, const ip_addr_t *ip, u16_t port, BOOL oldstyl
 
     if (!sa)
         return;
+#if LWIP_IPV6
+    if (ip && IP_IS_V6(ip)) {
+        UBYTE t6[28];
+        memset(t6, 0, sizeof(t6));
+        t6[0] = 28;
+        t6[1] = PN_AF_INET6;
+        t6[2] = (UBYTE)(port >> 8);  t6[3] = (UBYTE)port;
+        memcpy(t6 + 8, ip_2_ip6(ip)->addr, 16);
+        t6[27] = ip6_addr_zone(ip_2_ip6(ip));
+        n = lenp ? *lenp : 28;
+        if (n > 28) n = 28;
+        if (n > 0)  memcpy(sa, t6, n);
+        if (lenp)   *lenp = 28;
+        return;
+    }
+#endif
     memset(tmp, 0, sizeof(tmp));
     tmp[0] = oldstyle ? 0 : 16;
     tmp[1] = PN_AF_INET;
@@ -127,6 +158,15 @@ void sa_put(UBYTE *sa, LONG *lenp, const ip_addr_t *ip, u16_t port, BOOL oldstyl
     if (n > 0)  memcpy(sa, tmp, n);
     if (lenp)   *lenp = 16;
 }
+
+/* The "any" address of a socket's family, and whether an address is of it. */
+#if LWIP_IPV6
+#define sock_any(s)    (((s)->flags & SF_INET6) ? IP6_ADDR_ANY : IP4_ADDR_ANY)
+#define fam_ok(s, ip)  ((IP_IS_V6_VAL(ip) != 0) == (((s)->flags & SF_INET6) != 0))
+#else
+#define sock_any(s)    IP4_ADDR_ANY
+#define fam_ok(s, ip)  1
+#endif
 
 static BOOL deadline_passed(struct PnReq *r, ULONG timeout_ms)
 {
@@ -317,7 +357,7 @@ static err_t tcp_accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
     ns->backlog = 1;
     AddTail((struct List *)&core.sockets, (struct Node *)&ns->node);
     tcp_setup(ns, newpcb);
-    ns->flags |= SF_CONNECTED | (ls->flags & (SF_NBIO | SF_OLDSOCKADDR));
+    ns->flags |= SF_CONNECTED | (ls->flags & (SF_NBIO | SF_OLDSOCKADDR | SF_INET6));
     ns->keepalive = ls->keepalive;
     ns->nodelay   = ls->nodelay;
     ns->rcvtimeo  = ls->rcvtimeo;       /* inherited from the listener, as on BSD */
@@ -376,8 +416,13 @@ static u8_t raw_recv_cb(void *arg, struct raw_pcb *pcb, struct pbuf *p, const ip
     LWIP_UNUSED_ARG(pcb);
     /* BSD raw sockets see the whole IP datagram; lwIP keeps processing it
      * (e.g. answering echo requests), so queue a copy and don't eat it. */
-    if (arg && (q = pbuf_clone(PBUF_RAW, PBUF_RAM, p)) != NULL)
+    if (arg && (q = pbuf_clone(PBUF_RAW, PBUF_RAM, p)) != NULL) {
+#if LWIP_IPV6
+        if (IP_IS_V6(addr))                     /* IPv6 raw sockets get no IP header (RFC 3542) */
+            pbuf_remove_header(q, ip_current_header_tot_len());
+#endif
         dgram_queue((struct PnSock *)arg, q, addr, 0);
+    }
     return 0;
 }
 
@@ -555,11 +600,23 @@ static BOOL op_socket(struct PnClient *c, struct PnReq *r)
     struct PnSock *s;
     LONG err, fd;
 
-    if (r->a[0] != PN_AF_INET)
+    if (r->a[0] != PN_AF_INET && (!LWIP_IPV6 || r->a[0] != PN_AF_INET6))
         REPLY(-1, PN_EAFNOSUPPORT);
     s = sock_new(c, (LONG)r->a[1], (LONG)r->a[2], &err);
     if (!s)
         REPLY(-1, err);
+#if LWIP_IPV6
+    if (r->a[0] == PN_AF_INET6) {               /* what tcp_new_ip_type() and friends do */
+        struct ip_pcb *ipc = (struct ip_pcb *)s->pcb.any;
+        IP_SET_TYPE_VAL(ipc->local_ip, IPADDR_TYPE_V6);
+        IP_SET_TYPE_VAL(ipc->remote_ip, IPADDR_TYPE_V6);
+        s->flags |= SF_INET6;
+        if (s->type == PN_SOCK_RAW && s->proto == PN_IPPROTO_ICMPV6) {
+            s->pcb.raw->chksum_reqd = 1;        /* the stack fills in the ICMPv6 checksum */
+            s->pcb.raw->chksum_offset = 2;
+        }
+    }
+#endif
     fd = core_alloc_fd(c, s, 0);
     if (fd < 0) {
         sock_destroy(s);
@@ -580,6 +637,8 @@ static BOOL op_connect(struct PnClient *c, struct PnSock *s, struct PnReq *r)
     if (r->progress == 0) {
         if (!sa_get((UBYTE *)r->a[0], (LONG)r->a[1], &ip, &port, &old))
             REPLY(-1, r->a[0] ? PN_EAFNOSUPPORT : PN_EFAULT);
+        if (!fam_ok(s, ip))
+            REPLY(-1, PN_EAFNOSUPPORT);
         if (old) { s->flags |= SF_OLDSOCKADDR; c->oldsockaddr = TRUE; }
 
         if (s->type == PN_SOCK_DGRAM) {
@@ -599,7 +658,7 @@ static BOOL op_connect(struct PnClient *c, struct PnSock *s, struct PnReq *r)
             if (!s->pcb.tcp)
                 REPLY(-1, s->so_error ? take_error(s) : PN_EINVAL);
             if (s->keepalive) ip_set_option(s->pcb.tcp, SOF_KEEPALIVE);
-            if (!core_have_route(ip4_addr_get_u32(ip_2_ip4(&ip))))
+            if (IP_IS_V4_VAL(ip) && !core_have_route(ip4_addr_get_u32(ip_2_ip4(&ip))))
                 REPLY(-1, PN_EHOSTUNREACH);
             e = tcp_connect(s->pcb.tcp, &ip, port, tcp_connected_cb);
             if (e != ERR_OK)
@@ -627,7 +686,7 @@ static BOOL op_bind(struct PnClient *c, struct PnSock *s, struct PnReq *r)
     BOOL old;
     err_t e = ERR_VAL;
 
-    if (!sa_get((UBYTE *)r->a[0], (LONG)r->a[1], &ip, &port, &old))
+    if (!sa_get((UBYTE *)r->a[0], (LONG)r->a[1], &ip, &port, &old) || !fam_ok(s, ip))
         REPLY(-1, PN_EAFNOSUPPORT);
     if (old) { s->flags |= SF_OLDSOCKADDR; c->oldsockaddr = TRUE; }
     switch (s->type) {
@@ -667,7 +726,7 @@ static BOOL op_listen(struct PnSock *s, struct PnReq *r)
     if (!s->pcb.tcp || (s->flags & (SF_CONNECTED | SF_CONNECTING)))
         REPLY(-1, PN_EINVAL);
     if (!(s->flags & SF_BOUND)) {
-        e = tcp_bind(s->pcb.tcp, IP4_ADDR_ANY, 0);
+        e = tcp_bind(s->pcb.tcp, sock_any(s), 0);
         if (e != ERR_OK)
             REPLY(-1, err2errno(e));
         s->flags |= SF_BOUND;
@@ -714,7 +773,7 @@ static BOOL op_accept(struct PnClient *c, struct PnSock *s, struct PnReq *r)
         sa_put((UBYTE *)r->a[0], (LONG *)r->a[1], &ns->pcb.tcp->remote_ip,
                ns->pcb.tcp->remote_port, (ns->flags & SF_OLDSOCKADDR) != 0);
     else
-        sa_put((UBYTE *)r->a[0], (LONG *)r->a[1], NULL, 0, (ns->flags & SF_OLDSOCKADDR) != 0);
+        sa_put((UBYTE *)r->a[0], (LONG *)r->a[1], sock_any(ns), 0, (ns->flags & SF_OLDSOCKADDR) != 0);
     REPLY(fd, 0);
 }
 
@@ -737,9 +796,9 @@ static BOOL op_send(struct PnClient *c, struct PnSock *s, struct PnReq *r)
     if (s->type != PN_SOCK_STREAM) {
         BOOL have_dest = r->a[3] != 0;
         if (have_dest) {
-            if (!sa_get((UBYTE *)r->a[3], (LONG)r->a[4], &ip, &port, &old))
+            if (!sa_get((UBYTE *)r->a[3], (LONG)r->a[4], &ip, &port, &old) || !fam_ok(s, ip))
                 REPLY(-1, PN_EAFNOSUPPORT);
-            if (!core_have_route(ip4_addr_get_u32(ip_2_ip4(&ip))))
+            if (IP_IS_V4_VAL(ip) && !core_have_route(ip4_addr_get_u32(ip_2_ip4(&ip))))
                 REPLY(-1, PN_EHOSTUNREACH);
             if (old) { s->flags |= SF_OLDSOCKADDR; c->oldsockaddr = TRUE; }
         }
@@ -995,6 +1054,16 @@ static BOOL op_setsockopt(struct PnSock *s, struct PnReq *r)
         }
         REPLY(0, 0);
     }
+#if LWIP_IPV6
+    if (level == PN_IPPROTO_IPV6 && (s->flags & SF_INET6)) {
+        if (name == IPV6_V6ONLY_)               /* always on: these sockets carry IPv6 only */
+            REPLY(v ? 0 : -1, v ? 0 : PN_EINVAL);
+        if (name == IPV6_UNICAST_HOPS_ && s->pcb.any) {
+            ((struct ip_pcb *)s->pcb.any)->ttl = (u8_t)(v < 0 || v > 255 ? IP_DEFAULT_TTL : v);
+            REPLY(0, 0);
+        }
+    }
+#endif
     if (level == PN_IPPROTO_IP) {
         if (name == IP_TTL_ || name == IP_TOS_) {
             u8_t v8 = (u8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
@@ -1062,6 +1131,12 @@ static BOOL op_getsockopt(struct PnSock *s, struct PnReq *r)
         }
     } else if (level == PN_IPPROTO_TCP && name == TCP_NODELAY_) {
         v = s->nodelay ? 1 : 0;
+#if LWIP_IPV6
+    } else if (level == PN_IPPROTO_IPV6 && (s->flags & SF_INET6) && name == IPV6_V6ONLY_) {
+        v = 1;
+    } else if (level == PN_IPPROTO_IPV6 && (s->flags & SF_INET6) && name == IPV6_UNICAST_HOPS_ && s->pcb.any) {
+        v = ((struct ip_pcb *)s->pcb.any)->ttl;
+#endif
     } else if (level == PN_IPPROTO_IP && (name == IP_TTL_ || name == IP_TOS_) && s->pcb.any) {
         if (s->type == PN_SOCK_STREAM)     v = name == IP_TTL_ ? s->pcb.tcp->ttl : s->pcb.tcp->tos;
         else if (s->type == PN_SOCK_DGRAM) v = name == IP_TTL_ ? s->pcb.udp->ttl : s->pcb.udp->tos;
@@ -1086,7 +1161,7 @@ static BOOL op_name(struct PnSock *s, struct PnReq *r, BOOL peer)
     case PN_SOCK_STREAM:
         if (!s->pcb.tcp) {
             if (peer) REPLY(-1, PN_ENOTCONN);
-            sa_put(sa, lenp, NULL, 0, old);
+            sa_put(sa, lenp, sock_any(s), 0, old);
             REPLY(0, 0);
         }
         if (peer) {
@@ -1462,6 +1537,8 @@ int sock_list(struct PnSockInfo *arr, int max)
             for (d = s->dg_head; d; d = d->next)
                 si->rxq += d->p->tot_len;
         }
+        if (s->flags & SF_INET6)
+            si->lip = si->rip = 0;          /* the list has room for IPv4 addresses only */
     }
     return count;
 }

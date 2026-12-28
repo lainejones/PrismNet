@@ -304,6 +304,11 @@ small:
 	$(MAKE) OBJ=build/objsmall OUT=out/small CFLAGS="$(CFLAGS) -DPN_SMALL" 		COREOPT="$(SMALLOPT) -DPN_CORE" out/small/PrismNet
 SMALLOPT ?= -Os
 
+# IPv6 core: out/ipv6/PrismNet (PN_IPV6 in lwipopts.h). The standard and small
+# cores stay IPv4; the installer offers this one instead of the standard core.
+ipv6:
+	$(MAKE) OBJ=build/objv6 OUT=out/ipv6 CFLAGS="$(CFLAGS) -DPN_IPV6" out/ipv6/PrismNet
+
 # 68020+ build of the core: out/020/PrismNet. Not shipped: on the emulated
 # 68030 it measured no faster than the 68000 build (the core is no longer the
 # bottleneck), see docs/PERFORMANCE.md.
@@ -320,7 +325,7 @@ diag:
 clean:
 	rm -rf build $(OUT)
 
-.PHONY: update small servers all clean core020 diag nettools pktlog nfs nfstool smb cryptotest smbtool
+.PHONY: update small ipv6 servers all clean core020 diag nettools pktlog nfs nfstool smb cryptotest smbtool
 
 # Diagnostic core that logs every frame (PrismNet LOG shows them).
 pktlog:

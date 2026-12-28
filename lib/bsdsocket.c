@@ -1071,14 +1071,115 @@ static LONG pn_inet_aton(STRPTR cp REG(a0), ULONG *addr REG(a1), struct PnBase *
     return 1;
 }
 
+/* IPv6 addresses as text (RFC 5952: lower case, the longest run of zero
+ * groups as "::") and back. The text side lives here for every core; only
+ * the IPv6 core has sockets for them. */
+static void ntop6(const UBYTE *a, char *o)
+{
+    static const char hex[] = "0123456789abcdef";
+    UWORD w[8];
+    int i, bs = -1, bl = 0, cs = -1, cl = 0, sh;
+
+    for (i = 0; i < 8; i++) {
+        w[i] = (UWORD)((a[2 * i] << 8) | a[2 * i + 1]);
+        if (w[i]) { cs = -1; continue; }
+        if (cs < 0) { cs = i; cl = 0; }
+        if (++cl > bl) { bs = cs; bl = cl; }
+    }
+    if (bl < 2) { bs = -1; bl = 0; }
+    for (i = 0; i < 8; ) {
+        if (i == bs) { *o++ = ':'; *o++ = ':'; i += bl; continue; }
+        if (i && i != bs + bl) *o++ = ':';
+        for (sh = 12; sh > 0 && !(w[i] >> sh); sh -= 4)
+            ;
+        for (; sh >= 0; sh -= 4)
+            *o++ = hex[(w[i] >> sh) & 15];
+        i++;
+    }
+    *o = 0;
+}
+
+static int hexval(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    c |= 0x20;
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* "2001:db8::1", "::ffff:1.2.3.4", "fe80::1%2" (interface index) -> 16 bytes */
+static int pton6(const char *p, UBYTE *out, ULONG *scope)
+{
+    UWORD w[8];
+    int n = 0, gap = -1, i, d, zeros;
+    ULONG v;
+
+    if (scope) *scope = 0;
+    if (p[0] == ':') {
+        if (p[1] != ':') return 0;
+        gap = 0; p += 2;
+    }
+    while (*p && *p != '%') {
+        const char *q = p;
+        if (n == 8) return 0;
+        while (hexval(*q) >= 0) q++;
+        if (*q == '.') {                        /* IPv4 in the last 32 bits */
+            char t[16];
+            for (i = 0, d = 0; i < 15 && p[i] && p[i] != '%'; i++) {
+                t[i] = p[i];
+                if (p[i] == '.') d++;
+                else if (p[i] < '0' || p[i] > '9') return 0;
+            }
+            t[i] = 0;
+            if (n > 6 || d != 3 || !aton(t, &v)) return 0;     /* d.d.d.d only */
+            w[n++] = (UWORD)(v >> 16); w[n++] = (UWORD)v;
+            p += i;
+            break;
+        }
+        for (v = 0, d = 0; hexval(*p) >= 0; p++, d++) {
+            if (d == 4) return 0;
+            v = v * 16 + (ULONG)hexval(*p);
+        }
+        if (!d) return 0;
+        w[n++] = (UWORD)v;
+        if (*p == ':') {
+            p++;
+            if (*p == ':') {
+                if (gap >= 0) return 0;
+                gap = n; p++;
+            } else if (!*p || *p == '%') {
+                return 0;
+            }
+        } else if (*p && *p != '%') {
+            return 0;
+        }
+    }
+    if (*p == '%') {
+        for (v = 0, d = 0, p++; *p >= '0' && *p <= '9'; p++, d++)
+            v = v * 10 + (ULONG)(*p - '0');
+        if (!d || *p) return 0;
+        if (scope) *scope = v;
+    }
+    if (gap < 0 ? n != 8 : n >= 8) return 0;
+    zeros = 8 - n;
+    for (i = 0, d = 0; i < 8; i++) {
+        v = (gap >= 0 && i >= gap && i < gap + zeros) ? 0 : w[d++];
+        out[2 * i] = (UBYTE)(v >> 8); out[2 * i + 1] = (UBYTE)v;
+    }
+    return 1;
+}
+
 static STRPTR pn_inet_ntop(LONG af REG(d0), APTR src REG(a0), STRPTR dst REG(a1), LONG size REG(d1),
                            struct PnBase *b REG(a6))
 {
-    char tmp[16];
+    char tmp[48];
     ULONG a;
-    if (af != 2 || !src || !dst) { set_errno(b, PN_EAFNOSUPPORT); return NULL; }
+    if ((af != 2 && af != 28) || !src || !dst) { set_errno(b, PN_EAFNOSUPPORT); return NULL; }
+    if (af == 28) {
+        ntop6((const UBYTE *)src, tmp);
+    } else {
     CopyMem((APTR)src, &a, 4);              /* src may be odd: 68000 */
     ntoa(a, tmp);
+    }
     if ((LONG)strlen(tmp) + 1 > size) { set_errno(b, PN_ENOBUFS); return NULL; }
     strcpy((char *)dst, tmp);
     return dst;
@@ -1089,6 +1190,8 @@ static LONG pn_inet_pton(LONG af REG(d0), STRPTR src REG(a0), APTR dst REG(a1), 
     ULONG a = 0, v;
     const char *p = (const char *)src;
     int part, digits;
+    if (af == 28)
+        return (p && dst) ? pton6(p, (UBYTE *)dst, NULL) : 0;
     if (af != 2) { set_errno(b, PN_EAFNOSUPPORT); return -1; }
     if (!p) return 0;
     for (part = 0; part < 4; part++) {          /* d.d.d.d, each 0-255, no leading 0 */
@@ -1313,7 +1416,7 @@ static ULONG pn_socketbasetaglist(struct TagItem *tags REG(a0), struct PnBase *b
 }
 
 /* ---------------------------------------------------------------------- */
-/* getaddrinfo / getnameinfo (Roadshow API, IPv4)                           */
+/* getaddrinfo / getnameinfo (Roadshow API)                                 */
 /* ---------------------------------------------------------------------- */
 
 struct pn_addrinfo {
@@ -1327,10 +1430,10 @@ struct pn_addrinfo {
     struct pn_addrinfo *ai_next;
 };
 
-/* One allocation per result: addrinfo + sockaddr_in + canonical name. */
+/* One allocation per result: addrinfo + sockaddr_in or _in6 + canonical name. */
 struct pn_ai_block {
     struct pn_addrinfo ai;
-    UBYTE              sa[16];
+    UBYTE              sa[28];
     char               canon[256];
 };
 
@@ -1395,6 +1498,9 @@ static LONG pn_getaddrinfo(STRPTR host REG(a0), STRPTR serv REG(a1), struct pn_a
 {
     LONG flags = 0, family = 0, socktype = 0, protocol = 0, port = 0;
     ULONG addrs[PN_MAXHOSTADDRS];
+    UBYTE a6[16];                       /* at most one IPv6 address, listed first */
+    ULONG scope6 = 0;
+    BOOL have6 = FALSE, want4, want6;
     int naddrs = 0, i, t;
     const char *canon = NULL;
     struct pn_addrinfo *head = NULL, **tail = &head;
@@ -1411,8 +1517,10 @@ static LONG pn_getaddrinfo(STRPTR host REG(a0), STRPTR serv REG(a1), struct pn_a
     }
     if (flags & ~(AI_PASSIVE_ | AI_CANONNAME_ | AI_NUMERICHOST_ | AI_EXT_ | AI_NUMERICSERV_))
         return EAI_BADFLAGS_;
-    if (family != 0 && family != 2)
+    if (family != 0 && family != 2 && family != 28)
         return EAI_FAMILY_;
+    want4 = family != 28;
+    want6 = family != 2;
     if (socktype < 0 || socktype > 3)
         return EAI_SOCKTYPE_;
     if (!host && !serv)
@@ -1431,27 +1539,61 @@ static LONG pn_getaddrinfo(STRPTR host REG(a0), STRPTR serv REG(a1), struct pn_a
     }
 
     if (!host) {
-        addrs[naddrs++] = (flags & AI_PASSIVE_) ? 0 : 0x7f000001UL;
+        if (want6) {                    /* only an IPv6 core answers this request */
+            REQ(PNOP_GETHOST6);
+            r.a[0] = 0;
+            if (call(b, &r) >= 0) {
+                memset(a6, 0, 16);
+                if (!(flags & AI_PASSIVE_)) a6[15] = 1;
+                have6 = TRUE;
+            } else if (!want4) {
+                return EAI_FAMILY_;
+            }
+        }
+        if (want4)
+            addrs[naddrs++] = (flags & AI_PASSIVE_) ? 0 : 0x7f000001UL;
         canon = "localhost";
     } else if (aton((const char *)host, &addrs[0])) {
+        if (!want4)
+            return EAI_NONAME_;
         naddrs = 1;
+        canon = (const char *)host;
+    } else if (pton6((const char *)host, a6, &scope6)) {
+        if (!want6)
+            return EAI_NONAME_;
+        have6 = TRUE;
         canon = (const char *)host;
     } else if (flags & AI_NUMERICHOST_) {
         return EAI_NONAME_;
     } else {
+        if (want6) {                    /* the IPv6 core, and only with an address beyond the link */
+            REQ(PNOP_GETHOST6);
+            r.a[0] = (ULONG)host; r.a[1] = (ULONG)a6;
+            if (call(b, &r) >= 0) {
+                have6 = TRUE;
+                canon = (const char *)host;
+            } else if (!want4) {
+                return r.herror == PN_TRY_AGAIN ? EAI_AGAIN_ : EAI_NONAME_;
+            }
+        }
+        if (want4) {
         REQ(PNOP_GETHOSTBYNAME);
         r.a[0] = (ULONG)host; r.a[1] = (ULONG)&b->hostbuf;
-        if (call(b, &r) < 0)
+        if (call(b, &r) < 0) {
+            if (!have6)
             return r.herror == PN_TRY_AGAIN ? EAI_AGAIN_ :
                    r.error == PN_ENETDOWN  ? EAI_FAIL_ : EAI_NONAME_;
+        } else {
         for (i = 0; b->hostbuf.h_addr_list[i] && naddrs < PN_MAXHOSTADDRS; i++)
             addrs[naddrs++] = *(ULONG *)b->hostbuf.h_addr_list[i];
         canon = b->hostbuf.h_name;
-        if (!naddrs)
+        }
+        if (!naddrs && !have6)
             return EAI_NODATA_;
+        }
     }
 
-    for (i = 0; i < naddrs; i++) {
+    for (i = have6 ? -1 : 0; i < naddrs; i++) {
         for (t = 0; t < 3; t++) {
             LONG st = t < 2 ? types[t] : 3;
             struct pn_ai_block *blk;
@@ -1463,13 +1605,17 @@ static LONG pn_getaddrinfo(STRPTR host REG(a0), STRPTR serv REG(a1), struct pn_a
                 pn_freeaddrinfo(head, b);
                 return EAI_MEMORY_;
             }
-            blk->ai.ai_family   = 2;
+            blk->ai.ai_family   = i < 0 ? 28 : 2;
             blk->ai.ai_socktype = st;
             blk->ai.ai_protocol = st == PN_SOCK_STREAM_ ? 6 : st == PN_SOCK_DGRAM_ ? 17 : protocol;
-            blk->ai.ai_addrlen  = 16;
+            blk->ai.ai_addrlen  = i < 0 ? 28 : 16;
             blk->ai.ai_addr     = blk->sa;
-            blk->sa[0] = 16; blk->sa[1] = 2;
+            blk->sa[0] = (UBYTE)blk->ai.ai_addrlen; blk->sa[1] = (UBYTE)blk->ai.ai_family;
             blk->sa[2] = (UBYTE)(port >> 8); blk->sa[3] = (UBYTE)port;
+            if (i < 0) {                /* sockaddr_in6: address at 8, scope id at 24 */
+                CopyMem(a6, &blk->sa[8], 16);
+                CopyMem(&scope6, &blk->sa[24], 4);
+            } else
             CopyMem(&addrs[i], &blk->sa[4], 4);
             if ((flags & AI_CANONNAME_) && !head && canon) {
                 strncpy(blk->canon, canon, sizeof(blk->canon) - 1);
@@ -1489,16 +1635,25 @@ static LONG pn_getnameinfo(UBYTE *sa REG(a0), ULONG salen REG(d0), STRPTR host R
 {
     ULONG addr;
     UWORD port;
-    char tmp[16];
+    char tmp[48];
+    BOOL v6;
 
     if (!sa || salen < 8)
         return EAI_FAIL_;
-    if (sa[1] != 2)
+    v6 = sa[1] == 28 && salen >= 24;
+    if (sa[1] != 2 && !v6)
         return EAI_FAMILY_;
     port = (UWORD)((sa[2] << 8) | sa[3]);
     CopyMem(&sa[4], &addr, 4);
 
-    if (host && hostlen) {
+    if (v6 && host && hostlen) {            /* no reverse lookup for IPv6: the address as text */
+        if (flags & NI_NAMEREQD_)
+            return EAI_NONAME_;
+        ntop6(&sa[8], tmp);
+        if (strlen(tmp) + 1 > hostlen)
+            return EAI_MEMORY_;
+        strcpy((char *)host, tmp);
+    } else if (host && hostlen) {
         const char *name = NULL;
         if (!(flags & NI_NUMERICHOST_)) {
             REQ(PNOP_GETHOSTBYADDR);

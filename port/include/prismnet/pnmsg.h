@@ -62,6 +62,7 @@ enum {
     PNOP_NETSTATS,       /* a0=NETSTATUS_ type a1=dest (NULL = size) a2=size -> bytes (0.5) */
     PNOP_SETCLOCK,       /* ask the time server again now -> 0, or EINVAL when time is off (0.6) */
     PNOP_NETCFG,         /* a0=PNNC_* a1.. per sub-op -> 0 (or a count), -1 + error (0.5) */
+    PNOP_GETHOST6,       /* a0=name (NULL: is this an IPv6 core?) a1=UBYTE[16] -> 0; IPv6 core only */
     PNOP_MAX
 };
 

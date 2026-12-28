@@ -67,10 +67,10 @@
 #define LWIP_ETHERNET               1
 #define ETHARP_SUPPORT_STATIC_ENTRIES 1
 #define LWIP_IPV4                   1
-/* IPv6: the standard build only (PN_SMALL stays IPv4; PN_NO_IPV6 leaves it out
- * of a standard build). Addresses come from the router's advertisements; no
- * fragments, no DHCPv6. Kept to what a host on a home network needs. */
-#if defined(PN_SMALL) || defined(PN_NO_IPV6)
+/* IPv6: only in the IPv6 core ("make ipv6", -DPN_IPV6); the standard and the
+ * small core stay IPv4 at their size. Addresses come from the router's
+ * advertisements; no fragments, no DHCPv6: what a host on a home network needs. */
+#if !defined(PN_IPV6) || defined(PN_SMALL)
 #define LWIP_IPV6                   0
 #else
 #define LWIP_IPV6                   1

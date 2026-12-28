@@ -198,6 +198,11 @@ static void dns_found(const char *name, const ip_addr_t *addr, void *arg)
         return;                 /* aborted meanwhile */
     Remove((struct Node *)&r->node);
     if (addr) {
+#if LWIP_IPV6
+        if (r->op == PNOP_GETHOST6)
+            memcpy((void *)r->a[1], ip_2_ip6(addr)->addr, 16);
+        else
+#endif
         fill_hostent((struct PnHostBuf *)r->a[1], name, addr);   /* queried (FQDN) name */
         r->herror = 0;
         core_reply(r, 0, 0);
@@ -246,6 +251,62 @@ BOOL resolv_op(struct PnClient *c, struct PnReq *r)
     ULONG ha;
 
     LWIP_UNUSED_ARG(c);
+    if (r->op == PNOP_GETHOST6) {
+#if LWIP_IPV6
+        const char *nm = (const char *)r->a[0];
+        struct netif *nif;
+        BOOL global = FALSE;
+
+        if (!nm) {                              /* "is this an IPv6 core?" */
+            core_reply(r, 0, 0);
+            return TRUE;
+        }
+        if (is_localhost(nm)) {
+            memcpy((void *)r->a[1], ip_2_ip6(IP6_ADDR_ANY)->addr, 16);
+            ((UBYTE *)r->a[1])[15] = 1;         /* ::1 */
+            core_reply(r, 0, 0);
+            return TRUE;
+        }
+        /* No address beyond the link: an AAAA answer could not be reached, and
+         * a program given it first would wait on it. Say "no IPv6 address". */
+        NETIF_FOREACH(nif)
+            for (i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
+                if (ip6_addr_isvalid(netif_ip6_addr_state(nif, i)) &&
+                    !ip6_addr_islinklocal(netif_ip6_addr(nif, i)) &&
+                    !ip6_addr_isloopback(netif_ip6_addr(nif, i)))
+                    global = TRUE;
+        if (!global || !*nm) {
+            r->herror = PN_HOST_NOT_FOUND;
+            core_reply(r, -1, 0);
+            return TRUE;
+        }
+        for (i = 0; i < NUM_SLOTS && slots[i].busy; i++)
+            ;
+        if (i == NUM_SLOTS)
+            return retry_later(r);
+        e = dns_gethostbyname_addrtype(nm, &addr, dns_found, &slots[i], LWIP_DNS_ADDRTYPE_IPV6);
+        if (e == ERR_MEM)
+            return retry_later(r);
+        if (e == ERR_OK) {
+            memcpy((void *)r->a[1], ip_2_ip6(&addr)->addr, 16);
+            core_reply(r, 0, 0);
+            return TRUE;
+        }
+        if (e != ERR_INPROGRESS) {
+            r->herror = e == ERR_ARG ? PN_HOST_NOT_FOUND : PN_TRY_AGAIN;
+            core_reply(r, -1, 0);
+            return TRUE;
+        }
+        slots[i].busy = TRUE;
+        slots[i].req  = r;
+        r->progress   = 1;
+        r->has_deadline = FALSE;
+        return FALSE;
+#else
+        core_reply(r, -1, PN_EAFNOSUPPORT);     /* the IPv4 cores */
+        return TRUE;
+#endif
+    }
     if (r->op == PNOP_GETHOSTBYADDR) {
         /* No reverse DNS in lwIP: the hosts file, then loopback. */
         ha = r->a[0];
@@ -301,7 +362,9 @@ BOOL resolv_op(struct PnClient *c, struct PnReq *r)
     if (i == NUM_SLOTS)
         return retry_later(r);
     /* A bare name is completed with the search domain for DNS. */
-    e = dns_gethostbyname(query[0] ? query : (const char *)r->a[0], &addr, dns_found, &slots[i]);
+    /* IPv4 only here: lwIP's default would hand back an IPv6 address for a name without an A record */
+    e = dns_gethostbyname_addrtype(query[0] ? query : (const char *)r->a[0], &addr, dns_found, &slots[i],
+                                   LWIP_DNS_ADDRTYPE_IPV4);
     if (e == ERR_MEM)
         return retry_later(r);              /* lwIP's request table is full */
     if (e == ERR_OK) {                      /* numeric or cached */

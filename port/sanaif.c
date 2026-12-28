@@ -615,6 +615,15 @@ static LONG open_driver(struct sanaif *s, const char *devname, ULONG unit, BOOL 
 
     s->stall_ms = SANAIF_TX_STALL_MS;
     netif_set_link_up(&s->netif);
+#if LWIP_IPV6
+    if (!s->p2p) {
+        /* lwIP never joins the all-hosts group (ff02::1) but expects it to
+         * arrive: router advertisements are sent to it. Ask the driver. */
+        ip6_addr_t all;
+        ip6_addr_set_allnodes_linklocal(&all);
+        sanaif_mld_filter(&s->netif, &all, NETIF_ADD_MAC_FILTER);
+    }
+#endif
     *why = "ok";
     return 0;
 }

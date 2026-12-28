@@ -16,6 +16,7 @@
 #include <proto/dos.h>
 
 #include "lwip/sys.h"
+#include "lwip/nd6.h"
 #include "lwip/dns.h"
 #include "lwip/ip_addr.h"
 #include "lwip/netif.h"
@@ -187,6 +188,25 @@ static void reply_host(struct PnReq *r, const char *name, ULONG addr_n)
     core_reply(r, 0, 0);
 }
 
+#if LWIP_IPV6
+/* An IPv6 address is worth returning only if a packet can get there: it is
+ * on one of our own networks, or a router has offered to forward. Without
+ * this a program that tries the IPv6 address first waits for the connection
+ * to time out (18 s) before it falls back to IPv4. */
+static BOOL v6_reachable(const ip6_addr_t *a)
+{
+    struct netif *nif;
+    int i;
+
+    NETIF_FOREACH(nif)
+        for (i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++)
+            if (ip6_addr_isvalid(netif_ip6_addr_state(nif, i)) &&
+                ip6_addr_net_eq(a, netif_ip6_addr(nif, i)))
+                return TRUE;
+    return nd6_find_route(a) != NULL;
+}
+#endif
+
 static void dns_found(const char *name, const ip_addr_t *addr, void *arg)
 {
     struct lookup *l = (struct lookup *)arg;
@@ -197,6 +217,13 @@ static void dns_found(const char *name, const ip_addr_t *addr, void *arg)
     if (!r)
         return;                 /* aborted meanwhile */
     Remove((struct Node *)&r->node);
+#if LWIP_IPV6
+    if (addr && r->op == PNOP_GETHOST6 && !v6_reachable(ip_2_ip6(addr))) {
+        r->herror = PN_HOST_NOT_FOUND;
+        core_reply(r, -1, 0);
+        return;
+    }
+#endif
     if (addr) {
 #if LWIP_IPV6
         if (r->op == PNOP_GETHOST6)
@@ -287,7 +314,12 @@ BOOL resolv_op(struct PnClient *c, struct PnReq *r)
         e = dns_gethostbyname_addrtype(nm, &addr, dns_found, &slots[i], LWIP_DNS_ADDRTYPE_IPV6);
         if (e == ERR_MEM)
             return retry_later(r);
-        if (e == ERR_OK) {
+        if (e == ERR_OK) {                      /* cached */
+            if (!v6_reachable(ip_2_ip6(&addr))) {
+                r->herror = PN_HOST_NOT_FOUND;
+                core_reply(r, -1, 0);
+                return TRUE;
+            }
             memcpy((void *)r->a[1], ip_2_ip6(&addr)->addr, 16);
             core_reply(r, 0, 0);
             return TRUE;

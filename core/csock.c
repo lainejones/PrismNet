@@ -108,8 +108,12 @@ BOOL sa_get(const UBYTE *sa, LONG len, ip_addr_t *ip, u16_t *port, BOOL *oldstyl
         IP_SET_TYPE(ip, IPADDR_TYPE_V6);
         memcpy(a6->addr, sa + 8, 16);
         ip6_addr_clear_zone(a6);
-        if (len >= 28 && sa[27] && ip6_addr_has_scope(a6, IP6_UNKNOWN))
-            ip6_addr_set_zone(a6, sa[27]);      /* sin6_scope_id = interface index */
+        if (ip6_addr_has_scope(a6, IP6_UNKNOWN)) {      /* link-local: it needs an interface */
+            if (len >= 28 && sa[27])
+                ip6_addr_set_zone(a6, sa[27]);          /* sin6_scope_id = interface index */
+            else if (netif_default)
+                ip6_addr_assign_zone(a6, IP6_UNKNOWN, netif_default);   /* none given: the default one */
+        }
         *oldstyle = FALSE;
         *port = (u16_t)((sa[2] << 8) | sa[3]);
         return TRUE;

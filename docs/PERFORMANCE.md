@@ -273,6 +273,90 @@ is a few per cent per item (the receive queue, the per-frame driver calls, the
 clock read), or skipping the receive checksum on Ethernet, which was measured
 before at about 5 % and kept on: it is what catches a driver or bus fault.
 
+## Loopback against AmiNetXDuo (2026-12-27, 1.0.25)
+
+TCP over 127.0.0.1 with bsdsocktest 0.2.3's throughput tests (8 KB calls), both
+stacks on the same emulated machines in WinUAE, no network hardware involved:
+
+| Machine | PrismNet 1.0.25 | AmiNetXDuo 1.0.0 (68000 build / 68020 build) |
+|---|---:|---:|
+| 68030 cycle-exact | 850-866 KB/s | 1520 / 1625 KB/s |
+| 68030 JIT | 32-38 MB/s | - / 47-57 MB/s |
+
+A ping over loopback takes PrismNet a third of the time (0.06 against 0.19 ms
+under JIT); it idles in 277 KB where theirs takes about 390 KB (68000 build) or
+610 KB (68020 build).
+
+Skipping the checksums on the loopback interface (nothing can damage a packet
+between the stack and itself) brings PrismNet to **1050 KB/s** (+22 %) on the
+cycle-exact machine. The profile of what is left, sampled in the test program's
+task (socket calls run the core's code there): about 31 % memory copies (three
+per byte: into the send queue, lwIP's copy across the loopback, out to the
+program), 20 % lwIP's TCP/IP input and output per 1460-byte segment, 15 %
+allocating and freeing a packet buffer and heap blocks per segment, the rest
+semaphores, signals and small helpers. No single hot spot is left; the next
+steps would be a loopback that hands the pbuf across without copying it, and
+fewer allocations per segment. Whether the real-network path differs as much is
+not measured yet (same card, both stacks, on a real machine).
+
+## Where an A4000's download time goes, PrismNet and AmiNetXDuo (2026-12-28)
+
+Same machine and method as the comparison above (68060, ZZ9000Net.device 2.4,
+`httpbench` 4 x 4 MB from the LAN). `tools/whoran` sampled every 1 ms which task
+had the CPU; it costs about 13 % of the speed under both stacks. The CPU is fully
+busy under both. Shares are of the time the download ran.
+
+| | PrismNet 1.0.25 | AmiNetXDuo 1.0.0 |
+|---|---:|---:|
+| Speed, not sampled / sampled | 1,986 / 1,736 KB/s | 2,917 / 2,446 KB/s |
+| Driver's task (`ZZ9000NetFramer`) | 46 % | 65 % |
+| of that, reading the frame from the card | 28 % | 40 % |
+| The stack's own task | 27 % (core) | 11 % (`ZZ9000Net rx`) |
+| The downloading program (copy to its buffer) | 18 % | 15 % |
+| CPU time per 1,000 KB: driver's task | 262 ms | 266 ms |
+| CPU time per 1,000 KB: stack task + program | 262 ms | 107 ms |
+
+The driver costs the same per byte under both and is the largest single item:
+one `movem.l` loop that reads the frame from the card. What differs is the
+stack's side: PrismNet spends about 2.4 times as much CPU per megabyte.
+
+In the core (27 %): `pn_chksum` 6 %, `tcp_input` 3.7 %, `sanaif_poll` 1.8 %,
+woken but not yet running 1.6 %, `ip4_input` 1.3 %, the rest spread over some
+forty functions at 0.6 % or less. In the program (18 %): 13 % is exec's
+`CopyMem` moving the data to its buffer; the same bytes cost the driver's copy
+hook 7.5 %, because there the source is still in the data cache.
+
+Ruled out: the compiler target. A core built with `-m68020` ran 1,982 and
+2,052 KB/s against 1,969 and 2,022 KB/s for the 68000 code, alternating.
+
+Not known: how AmiNetXDuo spends less. Its receive checksum does not show up as
+a pass of its own (none, or folded into a copy).
+
+## Receive checksum during the copy from the driver (2026-12-28)
+
+The profile above showed 6 % of a download in `pn_chksum`: every received TCP
+segment was read twice, once when the driver's copy hook copied it into our
+packet buffer and once when lwIP summed it. `copy_to_buff` (port/sanaif.c) now
+copies and sums in one pass (`pn_copysum`, port/chksum.S). `rx_done` adds the
+pseudo header and, if the result is good, marks the packet
+(`PBUF_FLAG_PN_TCPSUM`); lwIP's `tcp_input` skips its own pass for a marked
+packet. Anything else takes lwIP's check as before: fragments, IP options,
+packets the driver padded or copied in pieces, IPv6, drivers that use the
+direct-buffer hook, and every packet whose sum does not come out right.
+
+Real A4000 (68060, ZZ9000Net.device 2.4), `httpbench` 4 x 4 MB, three cores of
+the same source swapped live, two rounds:
+
+| Core | Round 1 | Round 2 |
+|---|---:|---:|
+| as before (`-DPN_NO_RXSUM`) | 1,938 KB/s | 1,935 KB/s |
+| sum during the copy | 2,077 KB/s | 2,073 KB/s |
+| no TCP check at all (upper bound, test only) | 2,085 KB/s | 2,055 KB/s |
+
+About 7 % faster, and all of what the checksum cost. WinUAE (68030): a test
+core that ran both checks marked 5,769 of 6,244 received segments and lwIP's
+own sum agreed on every one. Not measured: other machines and drivers.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on
@@ -286,8 +370,12 @@ before at about 5 % and kept on: it is what catches a driver or bus fault.
   (TASK2 may be a name prefix ending in `*`, written `**` inside quotes) records the
   saved context of each watched task whenever it has just been pre-empted;
   `MSYS_NO_PATHCONV=1 python tools/pcsample.py file out/PrismNet.sym CODEBASE CODESIZE`
-  maps the PCs onto functions (CODEBASE/CODESIZE from NetHarness `TASKS`). Code outside
+  maps the PCs onto functions (CODEBASE/CODESIZE from NetHarness `TASKS`). It records
+  64 longwords and finds each task's PC by itself: a task that has used the FPU
+  has its FPU state saved before the PC. Code outside
   the core shows up as addresses; NetHarness `DISASM`/`PEEK` tell what they are.
+- `tools/whoran.c` (built by hand): `whoran SECONDS=n US=1000 TO=file` records which task
+  had the CPU and its PC, under any stack.
 - `make diag`: `out/diag/PrismNet` publishes its loop state in a public port
   `PrismNet.diag`; `out/diag/pndiag` reads it **without** messaging the core (so it
   can't wake a core that has lost a wakeup). Run it from a background loop.
@@ -311,3 +399,20 @@ after each reset (up to 64 s) and returns to 2 s when a write completes. The res
 path is tested by forcing it every ~5 s during downloads, connects and uploads
 (`-DSANAIF_TEST_RESET=20`): all transfers complete. Whether it revives a genuinely
 stuck `cnet.device` has not been observed yet.
+
+## A4000 against AmiNetXDuo, same machine (2026-12-27)
+
+A4000, 68060, ZZ9000Net.device 2.4, Kickstart 3.2.3. The same script ran under
+each stack after a fresh boot: `httpbench` against the PC on the LAN (4 MB,
+8 downloads and 2 uploads) and AmiSpeedTest 0.8.
+
+| | PrismNet 1.0.24 | AmiNetXDuo 1.0.0 (68020 build) |
+|---|---:|---:|
+| LAN download | 2,035 / 2,061 KB/s | 2,901 / 2,903 KB/s |
+| LAN upload | 1,925 / 1,936 KB/s | 2,104 / 2,034 KB/s |
+| AmiSpeedTest download | 17,951 kbit/s | 24,044 kbit/s |
+| AmiSpeedTest upload | 16,881 kbit/s | 18,729 kbit/s |
+
+Download is 42 % behind, upload 7 %. No profile was taken in this run, so
+where the download time goes on this card is not known yet; the October
+profile above is the last one.

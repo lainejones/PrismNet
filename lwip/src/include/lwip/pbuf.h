@@ -181,6 +181,9 @@ typedef enum {
 #define PBUF_FLAG_LLMCAST   0x10U
 /** indicates this pbuf includes a TCP FIN flag */
 #define PBUF_FLAG_TCP_FIN   0x20U
+/** PrismNet: the interface has already verified this packet's TCP checksum
+    (port/sanaif.c sums while it copies the packet from the driver) */
+#define PBUF_FLAG_PN_TCPSUM 0x80U
 
 /** Main packet buffer struct */
 struct pbuf {

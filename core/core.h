@@ -21,6 +21,7 @@
 
 /* AmiTCP / BSD constants used by the core (wire values) */
 #define PN_AF_INET        2
+#define PN_AF_INET6       28      /* as in AmiNetXDuo's headers (FreeBSD's value) */
 #define PN_SOCK_STREAM    1
 #define PN_SOCK_DGRAM     2
 #define PN_SOCK_RAW       3
@@ -28,6 +29,8 @@
 #define PN_IPPROTO_ICMP   1
 #define PN_IPPROTO_TCP    6
 #define PN_IPPROTO_UDP    17
+#define PN_IPPROTO_IPV6   41
+#define PN_IPPROTO_ICMPV6 58
 #define PN_SOL_SOCKET     0xffff
 #define PN_MSG_OOB        0x01
 #define PN_MSG_PEEK       0x02
@@ -47,6 +50,7 @@
 #define SF_BOUND       0x0200
 #define SF_URG_TX      0x0400   /* TCP: urg_seq names a byte sent with MSG_OOB */
 #define SF_OOB         0x0800   /* TCP: urgent data arrived, not yet read with MSG_OOB */
+#define SF_INET6       0x1000   /* AF_INET6 socket (IPv6 only: no IPv4-mapped addresses) */
 
 struct PnDgram {
     struct PnDgram *next;

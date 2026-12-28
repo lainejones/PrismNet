@@ -19,7 +19,12 @@
 #endif
 #endif
 #define SANAIF_NUM_RX_ARP  2
-#define SANAIF_NUM_RX      (SANAIF_NUM_RX_IP + SANAIF_NUM_RX_ARP)
+#if LWIP_IPV6
+#define SANAIF_NUM_RX_IP6  8    /* reads for IPv6 frames (type 0x86dd) */
+#else
+#define SANAIF_NUM_RX_IP6  0
+#endif
+#define SANAIF_NUM_RX      (SANAIF_NUM_RX_IP + SANAIF_NUM_RX_ARP + SANAIF_NUM_RX_IP6)
 #ifdef PN_SMALL
 #define SANAIF_NUM_TX      6
 #define SANAIF_TXQ         8

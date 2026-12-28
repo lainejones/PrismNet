@@ -852,7 +852,19 @@ tcp_process(struct tcp_pcb *pcb)
   pcb->keep_cnt_sent = 0;
   pcb->persist_probe = 0;
 
-  tcp_parseopt(pcb);
+  {
+    /* PrismNet: only the SYN-ACK we are waiting for may set the segment
+       size. A SYN that arrives again later (the peer did not see our SYN-ACK
+       within its first second: a slow link) carries the MSS option too, and
+       taking it here put the peer's 1460 over the value already cut down to
+       the interface's MTU. Every segment was then fragmented, and a link
+       that drops fragments stalled for good. */
+    u16_t mss = pcb->mss;
+    tcp_parseopt(pcb);
+    if (pcb->state != SYN_SENT) {
+      pcb->mss = mss;
+    }
+  }
 
   if (flags & TCP_SYN) {
     /* accept SYN only in 2 states: */

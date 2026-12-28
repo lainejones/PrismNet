@@ -62,7 +62,7 @@
 #include "prismnet/pnmsg.h"
 #include "tabs.h"
 
-static const char verstag[] __attribute__((used)) = "$VER: PrismNetPrefs 1.0.25 (27.12.2026) PrismNet";
+static const char verstag[] __attribute__((used)) = "$VER: PrismNetPrefs 1.0.26 (28.12.2026) PrismNet";
 
 struct IntuitionBase *IntuitionBase;
 struct GfxBase       *GfxBase;

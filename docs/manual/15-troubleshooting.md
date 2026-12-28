@@ -122,7 +122,9 @@ scripts they run.
   PrismNet has started (for example right after `PrismNet START` in
   `S:User-Startup`). Don't lower it if a newer driver already runs it
   higher.
-- **IPv6** isn't supported yet.
+- **IPv6** needs the IPv6 core (see the Memory chapter); the standard and
+  small cores are IPv4 only. An update through PrismNet Prefs installs the
+  standard core: copy `Tools/IPv6/PrismNet` to `C:` again afterwards.
 
 ## Reporting a problem
 

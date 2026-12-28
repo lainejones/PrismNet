@@ -19,6 +19,13 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.26** (2026-12-28): A connection over a link with a small MTU (SLIP,
+  PPP, a VPN) could stall for good while sending: when the other side's
+  connection request arrived twice, PrismNet took its segment size and sent
+  packets too large for the link. Downloads are faster where the driver
+  copies packets (about 7 % on an Amiga 4000 with a ZZ9000): the checksum is
+  taken during that copy. New: a second core with IPv6 (`Tools/IPv6`), which
+  the installer offers at Intermediate and Expert level.
 - **1.0.25** (2026-12-27): Urgent data: `send()` with `MSG_OOB` now sets
   TCP's urgent flag, and urgent data that arrives shows in `WaitSelect`'s
   exception set and as an `FD_OOB` socket event until it is read. Found with

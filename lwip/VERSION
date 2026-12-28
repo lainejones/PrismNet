@@ -1,1 +1,10 @@
-lwIP STABLE-2_2_1_RELEASE (77dcd25a) from https://github.com/lwip-tcpip/lwip - vendored unmodified (src/ only)
+lwIP STABLE-2_2_1_RELEASE (77dcd25a) from https://github.com/lwip-tcpip/lwip (src/ only), with the local changes listed below
+
+Local changes since (keep this list current):
+- src/core/ipv4: static routes (commit dd18339).
+- src/core/tcp_in.c, src/include/lwip/pbuf.h: PBUF_FLAG_PN_TCPSUM, tcp_input
+  skips its checksum pass for a packet the interface has already verified
+  (commit 81386ea).
+- src/core/tcp_in.c: tcp_process keeps pcb->mss unless the state is SYN_SENT;
+  a repeated SYN's MSS option used to replace the MTU-limited value
+  (commit baf50ce). Worth reporting upstream.

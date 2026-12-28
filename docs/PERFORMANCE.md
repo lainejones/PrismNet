@@ -273,6 +273,22 @@ is a few per cent per item (the receive queue, the per-frame driver calls, the
 clock read), or skipping the receive checksum on Ethernet, which was measured
 before at about 5 % and kept on: it is what catches a driver or bus fault.
 
+### The same test with 1.0.26 (2026-12-28)
+
+PrismNet 1.0.26 (checksum during the driver's copy), same A4000, card, script
+and PC; the core was swapped in without a restart. AmiNetXDuo's column is the
+run of 12-27, not repeated.
+
+| | PrismNet 1.0.24 | PrismNet 1.0.26 | AmiNetXDuo 1.0.0 (68020 build) |
+|---|---:|---:|---:|
+| LAN download | 2,035 / 2,061 KB/s | 2,071 / 2,099 KB/s | 2,901 / 2,903 KB/s |
+| LAN upload | 1,925 / 1,936 KB/s | 1,932 / 1,926 KB/s | 2,104 / 2,034 KB/s |
+| AmiSpeedTest download | 17,951 kbit/s | 19,062 kbit/s | 24,044 kbit/s |
+| AmiSpeedTest upload | 16,881 kbit/s | 17,124 kbit/s | 18,729 kbit/s |
+
+Download is now 39 % behind on the LAN (was 42 %) and 26 % behind in
+AmiSpeedTest (was 34 %); upload is unchanged at 7 to 9 % behind.
+
 ## Loopback against AmiNetXDuo (2026-12-27, 1.0.25)
 
 TCP over 127.0.0.1 with bsdsocktest 0.2.3's throughput tests (8 KB calls), both

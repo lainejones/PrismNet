@@ -299,6 +299,39 @@ steps would be a loopback that hands the pbuf across without copying it, and
 fewer allocations per segment. Whether the real-network path differs as much is
 not measured yet (same card, both stacks, on a real machine).
 
+## Where an A4000's download time goes, PrismNet and AmiNetXDuo (2026-12-28)
+
+Same machine and method as the comparison above (68060, ZZ9000Net.device 2.4,
+`httpbench` 4 x 4 MB from the LAN). `tools/whoran` sampled every 1 ms which task
+had the CPU; it costs about 13 % of the speed under both stacks. The CPU is fully
+busy under both. Shares are of the time the download ran.
+
+| | PrismNet 1.0.25 | AmiNetXDuo 1.0.0 |
+|---|---:|---:|
+| Speed, not sampled / sampled | 1,986 / 1,736 KB/s | 2,917 / 2,446 KB/s |
+| Driver's task (`ZZ9000NetFramer`) | 46 % | 65 % |
+| of that, reading the frame from the card | 28 % | 40 % |
+| The stack's own task | 27 % (core) | 11 % (`ZZ9000Net rx`) |
+| The downloading program (copy to its buffer) | 18 % | 15 % |
+| CPU time per 1,000 KB: driver's task | 262 ms | 266 ms |
+| CPU time per 1,000 KB: stack task + program | 262 ms | 107 ms |
+
+The driver costs the same per byte under both and is the largest single item:
+one `movem.l` loop that reads the frame from the card. What differs is the
+stack's side: PrismNet spends about 2.4 times as much CPU per megabyte.
+
+In the core (27 %): `pn_chksum` 6 %, `tcp_input` 3.7 %, `sanaif_poll` 1.8 %,
+woken but not yet running 1.6 %, `ip4_input` 1.3 %, the rest spread over some
+forty functions at 0.6 % or less. In the program (18 %): 13 % is exec's
+`CopyMem` moving the data to its buffer; the same bytes cost the driver's copy
+hook 7.5 %, because there the source is still in the data cache.
+
+Ruled out: the compiler target. A core built with `-m68020` ran 1,982 and
+2,052 KB/s against 1,969 and 2,022 KB/s for the 68000 code, alternating.
+
+Not known: how AmiNetXDuo spends less. Its receive checksum does not show up as
+a pass of its own (none, or folded into a copy).
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on
@@ -316,6 +349,8 @@ not measured yet (same card, both stacks, on a real machine).
   64 longwords and finds each task's PC by itself: a task that has used the FPU
   has its FPU state saved before the PC. Code outside
   the core shows up as addresses; NetHarness `DISASM`/`PEEK` tell what they are.
+- `tools/whoran.c` (built by hand): `whoran SECONDS=n US=1000 TO=file` records which task
+  had the CPU and its PC, under any stack.
 - `make diag`: `out/diag/PrismNet` publishes its loop state in a public port
   `PrismNet.diag`; `out/diag/pndiag` reads it **without** messaging the core (so it
   can't wake a core that has lost a wakeup). Run it from a background loop.

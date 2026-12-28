@@ -249,6 +249,19 @@
                        "Everything else is the same. You can switch later by copying "
                        "Tools/Small/PrismNet or C/PrismNet from the archive to C:.")
                  (choices "Small core" "Standard core") (default 1))))
+;; the IPv6 core is a separate program: the standard core stays IPv4 and smaller.
+;; Asked at Intermediate and Expert level; a Novice install is IPv4.
+(set v6core 0)
+(if (= smallcore 0)
+    (set v6core
+        (askbool (prompt (cat "Install the PrismNet core with IPv6?\n\n"
+                              "It takes an IPv6 address from your router as well as the IPv4 "
+                              "one, for programs written for IPv6. It uses about 60 KB more "
+                              "memory. Programs for IPv4 work the same with either core."))
+                 (help "Few Amiga programs use IPv6 so far; choose the standard core unless "
+                       "you want to use or write one. You can switch later by copying "
+                       "Tools/IPv6/PrismNet or C/PrismNet from the archive to C:.")
+                 (choices "IPv6 core" "Standard core (IPv4)") (default 0))))
 
 ; network tools (ping, traceroute, nslookup, wget, ftp, rsh, Online, Offline). Another
 ; stack may have its own in C: (Roadshow ships most of them): ask about each one now; the old
@@ -640,7 +653,7 @@
 
 ; ---- programs ----------------------------------------------------------------
 (copyfiles (prompt "Installing the PrismNet command in C:") (help @copyfiles-help)
-           (source (if smallcore "Tools/Small/PrismNet" "C/PrismNet")) (dest "C:") (nogauge))
+           (source (if smallcore "Tools/Small/PrismNet" (if v6core "Tools/IPv6/PrismNet" "C/PrismNet"))) (dest "C:") (nogauge))
 (run "Protect >NIL: C:PrismNet +e")
 ; NetCtl: interfaces, routes and name servers from scripts (the OpenVPN hooks use it)
 (copyfiles (source "C") (dest "C:") (choices "NetCtl") (nogauge))

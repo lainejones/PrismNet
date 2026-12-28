@@ -494,11 +494,11 @@ netbiosns_init(void)
   LWIP_ASSERT("NetBIOS name is too long!", strlen(NETBIOS_LWIP_NAME) < NETBIOS_NAME_LEN);
 #endif
 
-  netbiosns_pcb = udp_new_ip_type(IPADDR_TYPE_ANY);
+  netbiosns_pcb = udp_new_ip_type(IPADDR_TYPE_V4);      /* NetBIOS over TCP/IP is IPv4 only */
   if (netbiosns_pcb != NULL) {
     /* we have to be allowed to send broadcast packets! */
     ip_set_option(netbiosns_pcb, SOF_BROADCAST);
-    udp_bind(netbiosns_pcb, IP_ANY_TYPE, LWIP_IANA_PORT_NETBIOS);
+    udp_bind(netbiosns_pcb, IP4_ADDR_ANY, LWIP_IANA_PORT_NETBIOS);
     udp_recv(netbiosns_pcb, netbiosns_recv, netbiosns_pcb);
   }
 }

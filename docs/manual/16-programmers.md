@@ -26,6 +26,30 @@ library as always.
 **Not there yet**: the bpf, mbuf and network monitor hooks and DHCP address
 messages (they exist and return 0), alias addresses and IPv6.
 
+### IPv6
+
+With the IPv6 core (see the Memory chapter), `socket(AF_INET6, ...)` gives a
+TCP, UDP or raw socket that takes `struct sockaddr_in6` (28 bytes: `sin6_len`,
+`sin6_family`, `sin6_port`, `sin6_flowinfo`, `sin6_addr`, `sin6_scope_id`).
+`AF_INET6` is 28, `IPPROTO_IPV6` 41 and `IPV6_V6ONLY` 27, the same values as
+AmiNetXDuo's headers, so one program runs on both stacks. What to know:
+
+- An IPv6 socket carries IPv6 only: `IPV6_V6ONLY` reads 1 and cannot be
+  cleared, and there are no IPv4-mapped addresses. A server that wants both
+  opens one socket of each family; they can share a port.
+- `sin6_scope_id` is the interface index for a link-local address; 0 lets
+  the stack choose.
+- `getaddrinfo` returns an IPv6 address first when the name has one and this
+  machine has an address beyond its own link; `AF_INET6` in the hints asks
+  for IPv6 only. `getnameinfo` gives an IPv6 address as text (no reverse
+  lookup). `inet_pton` and `inet_ntop` take `AF_INET6` on every core.
+- A raw ICMPv6 socket gets its checksum from the stack and receives packets
+  without the IPv6 header.
+- On the standard and small cores `socket(AF_INET6, ...)` fails with
+  `EAFNOSUPPORT`, and `getaddrinfo` returns IPv4 addresses only.
+- Not there yet: multicast group options, `gethostbyname2`, IPv6 addresses
+  in `PrismNet NETSTAT` and PrismMon (they show 0.0.0.0 for these sockets).
+
 ## usergroup.library
 
 The AmiTCP user and group API: `getpwnam`, `getpwuid`, `getgrnam`,

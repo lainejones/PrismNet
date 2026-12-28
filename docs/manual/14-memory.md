@@ -36,6 +36,16 @@ buffer limits and stack, is built for size, and uses about 243 KB when
 idle, with a 96 KB budget. Everything else (the libraries, Prefs, the
 tools) is the same.
 
+## The IPv6 core
+
+IPv6 is in a third build of the PrismNet command, `Tools/IPv6/PrismNet`, so
+that the standard core stays IPv4 and no bigger than before. The installer
+offers it at Intermediate and Expert level; or copy it over `C:PrismNet`
+yourself. It is about 47 KB larger on disk and uses about 60 KB more when
+idle. Each interface takes a link-local address and, when the router
+advertises a prefix, a public one; `PrismNet STATUS` shows them. Programs
+for IPv4 run the same on either core. There is no IPv6 in the small core.
+
 ## Other savings
 
 - Don't start PrismNet at boot; let the first program that needs it start

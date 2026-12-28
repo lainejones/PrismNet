@@ -32,6 +32,10 @@
 #include "lwip/etharp.h"
 #if LWIP_IGMP
 #include "lwip/igmp.h"
+#if LWIP_IPV6
+#include "lwip/ethip6.h"
+#include "lwip/mld6.h"
+#endif
 #endif
 #include "lwip/def.h"
 #include "lwip/ip.h"
@@ -95,6 +99,7 @@ static void pktlog(const char *dir, const UBYTE *f, ULONG len)
 
 #define ETHTYPE_IP_   0x0800
 #define ETHTYPE_ARP_  0x0806
+#define ETHTYPE_IP6_  0x86dd
 #define ETH_HDR_LEN   14
 /* Room in front of every packet: the Ethernet header plus lwIP's ETH_PAD_SIZE
  * (2), which puts the IP header, TCP header and data on longword boundaries -
@@ -173,7 +178,9 @@ static struct sanaif_req *free_tx(struct sanaif *s)
 
 static ULONG rx_type(struct sanaif *s, struct sanaif_req *r)
 {
-    return (r - s->rx) < SANAIF_NUM_RX_IP ? ETHTYPE_IP_ : ETHTYPE_ARP_;
+    int i = r - s->rx;
+    return i < SANAIF_NUM_RX_IP ? ETHTYPE_IP_ :
+           i < SANAIF_NUM_RX_IP + SANAIF_NUM_RX_ARP ? ETHTYPE_ARP_ : ETHTYPE_IP6_;
 }
 
 static void queue_read(struct sanaif *s, struct sanaif_req *r)
@@ -403,31 +410,50 @@ static void p2p_start_tx(struct sanaif *s, struct sanaif_req *r, struct pbuf *q)
 
 static LONG ctl_cmd(struct sanaif *s, UWORD cmd);
 
-#if LWIP_IGMP
-/* lwIP joins/leaves an IPv4 multicast group (IGMP, mDNS): tell the driver
- * to pass the matching Ethernet address 01:00:5e:xx:xx:xx up to us. */
-static err_t sanaif_igmp_filter(struct netif *netif, const ip4_addr_t *group,
-                                enum netif_mac_filter_action action)
+#if LWIP_IGMP || LWIP_IPV6
+/* lwIP joins/leaves a multicast group: tell the driver to pass the matching
+ * Ethernet address up to us. */
+static err_t mac_filter(struct sanaif *s, const UBYTE *mac, enum netif_mac_filter_action action)
 {
-    struct sanaif *s = (struct sanaif *)netif->state;
-    ULONG a = lwip_ntohl(ip4_addr_get_u32(group));
     LONG err;
 
     if (!s->dev_open || s->ctl_lost)
         return ERR_IF;
     memset(s->ctl->ios2_SrcAddr, 0, sizeof(s->ctl->ios2_SrcAddr));
-    s->ctl->ios2_SrcAddr[0] = 0x01;
-    s->ctl->ios2_SrcAddr[1] = 0x00;
-    s->ctl->ios2_SrcAddr[2] = 0x5e;
-    s->ctl->ios2_SrcAddr[3] = (UBYTE)((a >> 16) & 0x7f);
-    s->ctl->ios2_SrcAddr[4] = (UBYTE)(a >> 8);
-    s->ctl->ios2_SrcAddr[5] = (UBYTE)a;
+    memcpy(s->ctl->ios2_SrcAddr, mac, 6);
     err = ctl_cmd(s, action == NETIF_ADD_MAC_FILTER ? S2_ADDMULTICASTADDRESS : S2_DELMULTICASTADDRESS);
     if (err) {
         s->mcast_err = err;
         return ERR_IF;
     }
     return ERR_OK;
+}
+#endif
+
+#if LWIP_IGMP
+/* IPv4 (IGMP, mDNS): 01:00:5e + the low 23 bits of the group */
+static err_t sanaif_igmp_filter(struct netif *netif, const ip4_addr_t *group,
+                                enum netif_mac_filter_action action)
+{
+    ULONG a = lwip_ntohl(ip4_addr_get_u32(group));
+    UBYTE mac[6];
+
+    mac[0] = 0x01; mac[1] = 0x00; mac[2] = 0x5e;
+    mac[3] = (UBYTE)((a >> 16) & 0x7f); mac[4] = (UBYTE)(a >> 8); mac[5] = (UBYTE)a;
+    return mac_filter((struct sanaif *)netif->state, mac, action);
+}
+#endif
+
+#if LWIP_IPV6
+/* IPv6 (neighbour discovery, MLD): 33:33 + the last four bytes of the group */
+static err_t sanaif_mld_filter(struct netif *netif, const ip6_addr_t *group,
+                               enum netif_mac_filter_action action)
+{
+    UBYTE mac[6];
+
+    mac[0] = mac[1] = 0x33;
+    memcpy(mac + 2, &group->addr[3], 4);
+    return mac_filter((struct sanaif *)netif->state, mac, action);
 }
 #endif
 
@@ -455,6 +481,15 @@ static err_t sanaif_netif_init(struct netif *netif)
 #if LWIP_IGMP
     netif->flags     |= NETIF_FLAG_IGMP;
     netif_set_igmp_mac_filter(netif, sanaif_igmp_filter);
+#endif
+#if LWIP_IPV6
+    /* A link-local address from the hardware address; global ones follow from
+     * the router's advertisements. Not on point-to-point links (yet). */
+    netif->output_ip6 = ethip6_output;
+    netif->flags     |= NETIF_FLAG_MLD6;
+    netif_set_mld_mac_filter(netif, sanaif_mld_filter);
+    netif_create_ip6_linklocal_address(netif, 1);
+    netif_set_ip6_autoconfig_enabled(netif, 1);
 #endif
     return ERR_OK;
 }
@@ -580,6 +615,15 @@ static LONG open_driver(struct sanaif *s, const char *devname, ULONG unit, BOOL 
 
     s->stall_ms = SANAIF_TX_STALL_MS;
     netif_set_link_up(&s->netif);
+#if LWIP_IPV6
+    if (!s->p2p) {
+        /* lwIP never joins the all-hosts group (ff02::1) but expects it to
+         * arrive: router advertisements are sent to it. Ask the driver. */
+        ip6_addr_t all;
+        ip6_addr_set_allnodes_linklocal(&all);
+        sanaif_mld_filter(&s->netif, &all, NETIF_ADD_MAC_FILTER);
+    }
+#endif
     *why = "ok";
     return 0;
 }

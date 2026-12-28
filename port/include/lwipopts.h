@@ -225,6 +225,7 @@ void pn_sntp_set(unsigned long sec, unsigned long us);   /* core/core.c */
 
 /* ---- checksums: in software, the sum itself in 68000 asm (port/chksum.S) ---- */
 unsigned short pn_chksum(const void *dataptr, int len);
+unsigned short pn_copysum(void *dst, const void *src, unsigned long n);
 #ifdef PN_PROFILE
 unsigned short pn_chksum_prof(const void *dataptr, int len);
 #define LWIP_CHKSUM                 pn_chksum_prof

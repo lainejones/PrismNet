@@ -118,9 +118,44 @@ static ULONG copy_to_buff(register APTR to __asm("a0"),
 
     if (n > (ULONG)(p->len - LINK_ROOM))
         return FALSE;
+#ifndef PN_NO_RXSUM
+    if (!((ULONG)from & 1)) {
+        /* Copy and sum in one pass; rx_done() uses the sum for TCP. The two
+         * words in front of the packet are ours until rx_done() writes the
+         * Ethernet header there. */
+        UWORD *m = (UWORD *)p->payload;
+        m[0] = pn_copysum((UBYTE *)p->payload + LINK_ROOM, from, n);
+        m[1] = (UWORD)n;
+        return TRUE;
+    }
+#endif
     memcpy((UBYTE *)p->payload + LINK_ROOM, from, n);
     return TRUE;
 }
+
+#ifndef PN_NO_RXSUM
+/* TCP over IPv4, whole packet copied in one piece by copy_to_buff: the sum
+ * taken during the copy covers the IP header and the TCP segment. A good IP
+ * header sums to zero (ip4_input checks it and drops the packet if not), so
+ * what is left is the segment; add the pseudo header and compare. Only a
+ * good result is recorded: anything else goes through lwIP's own check. */
+static void rx_tcpsum(struct pbuf *p, ULONG len)
+{
+    const UWORD *m  = (const UWORD *)p->payload;
+    const UBYTE *ip = (const UBYTE *)p->payload + LINK_ROOM;
+    const UWORD *w  = (const UWORD *)ip;
+    ULONG acc;
+
+    if (m[1] != len || len < 40 || ip[0] != 0x45 || ip[9] != 6 ||
+        w[1] != len || (w[3] & 0x3fff) != 0)
+        return;
+    acc = (ULONG)m[0] + w[6] + w[7] + w[8] + w[9] + 6 + (len - 20);
+    acc = (acc >> 16) + (acc & 0xffff);
+    acc = (acc >> 16) + (acc & 0xffff);
+    if (acc == 0xffff)
+        p->flags |= PBUF_FLAG_PN_TCPSUM;
+}
+#endif
 
 /* Us -> driver: packet data to send (cooked: skip our Ethernet header).
  * `from` is the ios2_Data cookie, i.e. the pbuf chain being sent. */
@@ -194,6 +229,7 @@ static void queue_read(struct sanaif *s, struct sanaif_req *r)
     r->io.ios2_Req.io_Flags   = 0;
     r->io.ios2_PacketType     = s->p2p ? ETHTYPE_IP_ : rx_type(s, r);
     r->io.ios2_Data           = r->p;
+    ((UWORD *)r->p->payload)[1] = 0xffff;   /* no sum from copy_to_buff yet */
     r->busy = TRUE;
     {
         SPROF_T(t0);
@@ -229,6 +265,10 @@ static void rx_done(struct sanaif *s, struct sanaif_req *r)
         return;
     }
 
+#ifndef PN_NO_RXSUM
+    if (io->ios2_PacketType == ETHTYPE_IP_)
+        rx_tcpsum(p, len);
+#endif
     if (s->p2p) {                       /* bare IP: drop the spare header room */
         pbuf_realloc(p, (u16_t)(LINK_ROOM + len));
         pbuf_remove_header(p, LINK_ROOM);

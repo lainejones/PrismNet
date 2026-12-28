@@ -332,6 +332,31 @@ Ruled out: the compiler target. A core built with `-m68020` ran 1,982 and
 Not known: how AmiNetXDuo spends less. Its receive checksum does not show up as
 a pass of its own (none, or folded into a copy).
 
+## Receive checksum during the copy from the driver (2026-12-28)
+
+The profile above showed 6 % of a download in `pn_chksum`: every received TCP
+segment was read twice, once when the driver's copy hook copied it into our
+packet buffer and once when lwIP summed it. `copy_to_buff` (port/sanaif.c) now
+copies and sums in one pass (`pn_copysum`, port/chksum.S). `rx_done` adds the
+pseudo header and, if the result is good, marks the packet
+(`PBUF_FLAG_PN_TCPSUM`); lwIP's `tcp_input` skips its own pass for a marked
+packet. Anything else takes lwIP's check as before: fragments, IP options,
+packets the driver padded or copied in pieces, IPv6, drivers that use the
+direct-buffer hook, and every packet whose sum does not come out right.
+
+Real A4000 (68060, ZZ9000Net.device 2.4), `httpbench` 4 x 4 MB, three cores of
+the same source swapped live, two rounds:
+
+| Core | Round 1 | Round 2 |
+|---|---:|---:|
+| as before (`-DPN_NO_RXSUM`) | 1,938 KB/s | 1,935 KB/s |
+| sum during the copy | 2,077 KB/s | 2,073 KB/s |
+| no TCP check at all (upper bound, test only) | 2,085 KB/s | 2,055 KB/s |
+
+About 7 % faster, and all of what the checksum cost. WinUAE (68030): a test
+core that ran both checks marked 5,769 of 6,244 received segments and lwIP's
+own sum agreed on every one. Not measured: other machines and drivers.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on

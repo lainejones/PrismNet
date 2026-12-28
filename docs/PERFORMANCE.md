@@ -357,6 +357,28 @@ About 7 % faster, and all of what the checksum cost. WinUAE (68030): a test
 core that ran both checks marked 5,769 of 6,244 received segments and lwIP's
 own sum agreed on every one. Not measured: other machines and drivers.
 
+## The copy into the program's buffer: at the memory's limit (2026-12-28)
+
+After the checksum, the largest item on PrismNet's side of an A4000 download
+is the copy of the data from our packet buffers into the program's buffer
+(11 to 13 % of the time, exec `CopyMem`, about 16 MB/s). `tools/cpbench`
+copies 1,440-byte pieces from a 512 KB area into a 16 KB buffer, as a
+download does, on the same machine (68060, memory of the TF4060):
+
+| Copy | Speed |
+|---|---:|
+| exec `CopyMem`, longword aligned | 17,900 KB/s |
+| exec `CopyMem`, destination on an odd word | 15,400 KB/s |
+| own longword loop | 18,100 KB/s |
+| `MOVE16`, both ends on 16-byte boundaries | 23,800 KB/s |
+
+So `CopyMem` is already as fast as a plain loop can be here: the copy waits
+for memory, not for instructions. `MOVE16` is a third faster, but needs source
+and destination 16 bytes apart in step. A TCP segment is 1,460 bytes, so the
+place in the program's buffer moves on by 4 bytes modulo 16 with every
+segment: at best one segment in four qualifies, which is under 1 % of a
+download. Not done.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on
@@ -374,6 +396,8 @@ own sum agreed on every one. Not measured: other machines and drivers.
   64 longwords and finds each task's PC by itself: a task that has used the FPU
   has its FPU state saved before the PC. Code outside
   the core shows up as addresses; NetHarness `DISASM`/`PEEK` tell what they are.
+- `tools/cpbench.c` (built by hand, link with `-lm`): lists the memory areas and times copies of
+  packet-sized pieces with `CopyMem`, a longword loop and `MOVE16`.
 - `tools/whoran.c` (built by hand): `whoran SECONDS=n US=1000 TO=file` records which task
   had the CPU and its PC, under any stack.
 - `make diag`: `out/diag/PrismNet` publishes its loop state in a public port

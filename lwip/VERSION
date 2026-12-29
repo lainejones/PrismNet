@@ -1,4 +1,4 @@
-lwIP STABLE-2_2_1_RELEASE (77dcd25a) from https://github.com/lwip-tcpip/lwip (src/ only), with the local changes listed below
+lwIP git master af676ca4 (2026-12-04; STABLE-2_2_1_RELEASE 77dcd25a plus 119 commits) from https://github.com/lwip-tcpip/lwip (src/ only), with the local changes listed below
 
 Local changes since (keep this list current):
 - src/core/ipv4: static routes (commit dd18339).

@@ -132,7 +132,7 @@ int process_sub(FILE *data_file, FILE *struct_file);
 int process_file(FILE *data_file, FILE *struct_file, const char *filename);
 int file_write_http_header(FILE *data_file, const char *filename, int file_size, u16_t *http_hdr_len,
                            u16_t *http_hdr_chksum, u8_t provide_content_len, int is_compressed);
-int file_put_ascii(FILE *file, const char *ascii_string, int len, int *i);
+int file_put_ascii(FILE *file, const char *ascii_string, size_t len, int *i);
 int s_put_ascii(char *buf, const char *ascii_string, int len, int *i);
 void concat_files(const char *file1, const char *file2, const char *targetfile);
 int check_path(char *path, size_t size);
@@ -442,6 +442,10 @@ static void copy_file(const char *filename_in, FILE *fout)
     exit(-1);
   }
   buf = malloc(COPY_BUFSIZE);
+  if (buf == NULL) {
+    printf("Failed allocate buffer\n");
+    exit(-1);
+  }
   while ((len = fread(buf, 1, COPY_BUFSIZE, fin)) > 0) {
     fwrite(buf, 1, len, fout);
   }
@@ -590,7 +594,7 @@ static u8_t *get_file_data(const char *filename, int *file_size, int can_be_comp
   LWIP_ASSERT("buf != NULL", buf != NULL);
   r = fread(buf, 1, fsize, inFile);
   LWIP_ASSERT("r == fsize", r == fsize);
-  *file_size = fsize;
+  *file_size = rs;
   *is_compressed = 0;
 #if MAKEFS_SUPPORT_DEFLATE
   overallDataBytes += fsize;
@@ -715,6 +719,9 @@ static int write_checksums(FILE *struct_file, const char *varname,
 #if LWIP_TCP_TIMESTAMPS
   /* when timestamps are used, usable space is 12 bytes less per segment */
   chunk_size -= 12;
+#if TCP_MSS <= 12
+#error TCP_MSS <= 12
+#endif
 #endif
 
   fprintf(struct_file, "#if HTTPD_PRECALCULATED_CHECKSUM" NEWLINE);
@@ -726,7 +733,7 @@ static int write_checksums(FILE *struct_file, const char *varname,
     i++;
   }
   src_offset = 0;
-  for (offset = hdr_len; ; offset += len) {
+  for (offset = hdr_len; ; offset += (int)len) {
     unsigned short chksum;
     const void *data = (const void *)&file_data[src_offset];
     len = LWIP_MIN(chunk_size, (int)file_size - src_offset);
@@ -758,11 +765,16 @@ static void fix_filename_for_c(char *qualifiedName, size_t max_len)
 {
   struct file_entry *f;
   size_t len = strlen(qualifiedName);
-  char *new_name = (char *)malloc(len + 2);
+  /* Need room for up to 3 digits (cnt goes up to 999) plus null terminator */
+  char *new_name = (char *)malloc(len + 4);
   int filename_ok;
   int cnt = 0;
   size_t i;
-  if (len + 3 == max_len) {
+  if (new_name == NULL) {
+    printf("failed to allocate memory\n");
+    exit(-1);
+  }
+  if (len + 3 >= max_len) {
     printf("File name too long: \"%s\"\n", qualifiedName);
     exit(-1);
   }
@@ -795,6 +807,10 @@ static void fix_filename_for_c(char *qualifiedName, size_t max_len)
 static void register_filename(const char *qualifiedName)
 {
   struct file_entry *fe = (struct file_entry *)malloc(sizeof(struct file_entry));
+  if (fe == NULL) {
+    printf("failed to allocate memory\n");
+    exit(-1);
+  }
   fe->filename_c = strdup(qualifiedName);
   fe->next = NULL;
   if (first_file == NULL) {
@@ -1139,11 +1155,9 @@ int file_write_http_header(FILE *data_file, const char *filename, int file_size,
   }
 
   file_ext = filename;
-  if (file_ext != NULL) {
-    while (strstr(file_ext, ".") != NULL) {
-      file_ext = strstr(file_ext, ".");
-      file_ext++;
-    }
+  while ((file_ext != NULL) && (strstr(file_ext, ".") != NULL)) {
+    file_ext = strstr(file_ext, ".");
+    file_ext++;
   }
   if ((file_ext == NULL) || (*file_ext == 0)) {
     printf("failed to get extension for file \"%s\", using default.\n", filename);
@@ -1281,9 +1295,12 @@ int file_write_http_header(FILE *data_file, const char *filename, int file_size,
   return written;
 }
 
-int file_put_ascii(FILE *file, const char *ascii_string, int len, int *i)
+int file_put_ascii(FILE *file, const char *ascii_string, size_t len, int *i)
 {
-  int x;
+  size_t x;
+  if (len > INT_MAX) {
+    return -1;
+  }
   for (x = 0; x < len; x++) {
     unsigned char cur = ascii_string[x];
     fprintf(file, "0x%02x,", cur);
@@ -1291,7 +1308,7 @@ int file_put_ascii(FILE *file, const char *ascii_string, int len, int *i)
       fprintf(file, NEWLINE);
     }
   }
-  return len;
+  return (int)len;
 }
 
 int s_put_ascii(char *buf, const char *ascii_string, int len, int *i)

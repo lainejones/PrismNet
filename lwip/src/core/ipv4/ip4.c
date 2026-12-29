@@ -484,6 +484,13 @@ ip4_input(struct pbuf *p, struct netif *inp)
   IP_STATS_INC(ip.recv);
   MIB2_STATS_INC(mib2.ipinreceives);
 
+  if (p->len < IP_HLEN) {
+    pbuf_free(p);
+    IP6_STATS_INC(ip.lenerr);
+    IP6_STATS_INC(ip.drop);
+    return ERR_OK;
+  }
+
   /* identify the IP header */
   iphdr = (struct ip_hdr *)p->payload;
   if (IPH_V(iphdr) != 4) {
@@ -621,7 +628,7 @@ ip4_input(struct pbuf *p, struct netif *inp)
    */
   if (netif == NULL) {
     /* remote port is DHCP server? */
-    if (IPH_PROTO(iphdr) == IP_PROTO_UDP) {
+    if ((IPH_PROTO(iphdr) == IP_PROTO_UDP) && (p->len >= (iphdr_hlen + UDP_HLEN))) {
       const struct udp_hdr *udphdr = (const struct udp_hdr *)((const u8_t *)iphdr + iphdr_hlen);
       LWIP_DEBUGF(IP_DEBUG | LWIP_DBG_TRACE, ("ip4_input: UDP packet to DHCP client port %"U16_F"\n",
                                               lwip_ntohs(udphdr->dest)));
@@ -970,11 +977,21 @@ ip4_output_if_opt_src(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *d
     chk_sum += iphdr->_len;
 #endif /* CHECKSUM_GEN_IP_INLINE */
     IPH_OFFSET_SET(iphdr, 0);
-    IPH_ID_SET(iphdr, lwip_htons(ip_id));
+    if ((proto == IP_PROTO_TCP) && (p->tot_len <= IP4_MIN_MTU_LENGTH))
+    {
+      /* For small TCP packets, e.g. protocol handshake,
+       * do not bother generating IP_ID (just use 0 ip_id)
+       */
+      IPH_ID_SET(iphdr, lwip_htons(0));
+    }
+    else
+    {
+      IPH_ID_SET(iphdr, lwip_htons(ip_id));
+      ++ip_id;
+    }
 #if CHECKSUM_GEN_IP_INLINE
     chk_sum += iphdr->_id;
 #endif /* CHECKSUM_GEN_IP_INLINE */
-    ++ip_id;
 
     if (src == NULL) {
       ip4_addr_copy(iphdr->src, *IP4_ADDR_ANY4);

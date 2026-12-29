@@ -19,6 +19,7 @@
 #include "lwip/prot/icmp.h"
 
 #include "prismnet/pnmem.h"
+#include "prismnet/sanaif.h"
 #include "core.h"
 
 /* Roadshow's NETSTATUS_* types */
@@ -142,9 +143,9 @@ LONG core_netstats(LONG type, APTR dest, LONG size)
     case NS_MB: {
         /* the pbuf pool plays the part of mbuf clusters */
         const struct stats_mem *pool = lwip_stats.memp[MEMP_PBUF_POOL];
-        u.mb.mbufs    = pool->used;
+        u.mb.mbufs    = pool->used - sanaif_rx_spares;
         u.mb.clusters = pool->avail;
-        u.mb.clfree   = pool->avail - pool->used;
+        u.mb.clfree   = pool->avail - (pool->used - sanaif_rx_spares);
         u.mb.drops    = pool->err + pn_mem.fails;
         break;
     }
@@ -240,12 +241,12 @@ void core_memstats(struct PnMemStatus *m)
     m->dyn_used   = pn_mem_used;
     m->dyn_peak   = pn_mem_peak;
     m->budget     = pn_mem.budget;
-    m->mem_used   = pn_mem.held - pn_mem.cached;
+    m->mem_used   = pn_mem.held - pn_mem.cached - sanaif_rx_spares * SANAIF_RX_SPARE_SIZE;
     m->mem_peak   = pn_mem.peak;
     m->mem_fails  = pn_mem.fails;
-    m->mem_cached = pn_mem.cached;
+    m->mem_cached = pn_mem.cached + sanaif_rx_spares * SANAIF_RX_SPARE_SIZE;
     m->pool_max   = pb->avail;
-    m->pool_used  = pb->used;
+    m->pool_used  = pb->used - sanaif_rx_spares;
     m->pool_peak  = pb->max;
     m->pool_fails = pb->err;
     pool(lwip_stats.memp[MEMP_TCP_PCB], &m->tcp_max, &m->tcp_used, &m->tcp_peak);

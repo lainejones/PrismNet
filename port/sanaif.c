@@ -218,10 +218,79 @@ static ULONG rx_type(struct sanaif *s, struct sanaif_req *r)
            i < SANAIF_NUM_RX_IP + SANAIF_NUM_RX_ARP ? ETHTYPE_ARP_ : ETHTYPE_IP6_;
 }
 
+/* ---- receive buffers, reused without the allocator ------------------- */
+
+/* A download frees one pool pbuf per segment (the program's recv) and
+ * allocates one per segment (the next driver read). Through pbuf_free,
+ * memp_free, mem_free and pn_mem_free and back the same way that was about
+ * a tenth of the stack's CPU time on a 68030. Consumed receive buffers are
+ * kept here instead, ready for queue_read. They still count as used in
+ * lwIP's pool statistics; whoever reads those subtracts sanaif_rx_spares. */
+#ifdef PN_SMALL
+#define RX_SPARE_MAX 6              /* its pool is 20, 10 of them with the driver */
+#else
+#define RX_SPARE_MAX 24             /* a full receive window */
+#endif
+static struct pbuf *rx_spare;           /* linked through ->next */
+static BOOL         rx_spare_used;      /* since the last timed pass */
+UWORD               sanaif_rx_spares;
+
+void sanaif_rx_trim(void)
+{
+    struct pbuf *p;
+
+    while ((p = rx_spare) != NULL) {
+        rx_spare = p->next;
+        p->next  = NULL;
+        pbuf_free(p);
+    }
+    sanaif_rx_spares = 0;
+}
+
+void sanaif_rx_age(void)
+{
+    if (rx_spare && !rx_spare_used)
+        sanaif_rx_trim();
+    rx_spare_used = FALSE;
+}
+
+void sanaif_rx_recycle(struct pbuf *p)
+{
+    if (p->ref != 1 || p->next || sanaif_rx_spares >= RX_SPARE_MAX ||
+        (p->flags & PBUF_FLAG_IS_CUSTOM) || !pbuf_match_allocsrc(p, PBUF_POOL)) {
+        pbuf_free(p);
+        return;
+    }
+    /* as pbuf_alloc(PBUF_RAW, PBUF_POOL_BUFSIZE, PBUF_POOL) leaves it */
+    p->payload = LWIP_MEM_ALIGN((void *)((u8_t *)p + LWIP_MEM_ALIGN_SIZE(sizeof(struct pbuf))));
+    p->tot_len = p->len = PBUF_POOL_BUFSIZE;
+    p->flags   = 0;
+    p->if_idx  = NETIF_NO_INDEX;
+    p->next    = rx_spare;
+    rx_spare   = p;
+    sanaif_rx_spares++;
+    rx_spare_used    = TRUE;
+    pn_mem_trim_hook = sanaif_rx_trim;
+}
+
+static struct pbuf *rx_buf_get(void)
+{
+    struct pbuf *p = rx_spare;
+
+    if (p) {
+        rx_spare = p->next;
+        p->next  = NULL;
+        sanaif_rx_spares--;
+        rx_spare_used = TRUE;
+        return p;
+    }
+    return pbuf_alloc(PBUF_RAW, PBUF_POOL_BUFSIZE, PBUF_POOL);
+}
+
 static void queue_read(struct sanaif *s, struct sanaif_req *r)
 {
     if (!r->p) {
-        r->p = pbuf_alloc(PBUF_RAW, PBUF_POOL_BUFSIZE, PBUF_POOL);
+        r->p = rx_buf_get();
         if (!r->p)
             return;     /* out of pbufs; retried on the next poll */
     }

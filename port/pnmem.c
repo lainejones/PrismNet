@@ -35,6 +35,7 @@ static ULONG budget = PN_MEM_BUDGET_DEFAULT;
 static ULONG cache_max = PN_MEM_CACHE_DEFAULT;  /* blocks per size on a free list; */
                                                 /* all of them together at most budget/4 */
 struct PnMemInfo pn_mem;
+void (*pn_mem_trim_hook)(void);
 
 void pn_mem_init(ULONG budget_bytes)
 {
@@ -62,6 +63,9 @@ static struct sclass *find_class(ULONG size, BOOL create)
 void pn_mem_trim(void)
 {
     int i;
+
+    if (pn_mem_trim_hook)
+        pn_mem_trim_hook();
     for (i = 0; i < NCLASS; i++) {
         struct fblock *b;
         while ((b = cls[i].head) != NULL) {

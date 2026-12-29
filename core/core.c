@@ -2565,6 +2565,7 @@ int main(void)
         netif_poll_all();               /* loopback */
         if (timed) {
             sys_check_timeouts();
+            sanaif_rx_age();
             for (i = 0; i < nifs; i++)
                 if (sanaif_watchdog(&ifs[i].s, sys_now()))
                     core_log("%s: %s stopped answering, restarted it", ifs[i].cfg.name,

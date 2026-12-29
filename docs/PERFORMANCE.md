@@ -395,6 +395,52 @@ place in the program's buffer moves on by 4 bytes modulo 16 with every
 segment: at best one segment in four qualifies, which is under 1 % of a
 download. Not done.
 
+## Per-packet work in the core: receive buffers reused (2026-12-29)
+
+What is left of the core's share of a download has no hot spot. On the A4000
+sample of 12-28 the largest function is `tcp_input` at 3 % of the time, spread
+evenly over its 9 KB; some forty more take 0.6 % or less each. A profiling
+core on an A2000 (68030 at 50 MHz, X-Surf, xsurfnet.device 1.2) handled 4.6
+frames per pass of the main loop, so what the loop does once per pass does not
+count; what is done once per frame does.
+
+`pcsample` on that A2000 with 1.0.27, two 4 MB downloads, CPU time of the core's
+task and the program's task together (time spent ready but not running left
+out):
+
+| Share | Where |
+|---:|---|
+| 17 % | exec `CopyMem`, the data into the program's buffer |
+| 14 % | `pn_chksum`: xsurfnet reads each frame straight into our buffer (direct-buffer hook), so the sum cannot be taken during a copy as in 1.0.26 |
+| 12 % | `tcp_input` |
+| 10 % | allocating and freeing one packet buffer per frame (`pbuf_alloc`, `memp_malloc`, `mem_malloc`, `pn_mem_malloc` and the four on the way back) |
+| 4 % each | `ip4_input`, `sanaif_poll` |
+
+The buffer item is ours. The program's `recv` freed one pool pbuf per segment
+and the core allocated one for the next driver read, each through four layers.
+Consumed receive buffers now go on a list in `port/sanaif.c`
+(`sanaif_rx_recycle`, up to 24, 6 in the small core) and `queue_read` takes
+them from there. They are given back when the pool runs short, when memory is
+trimmed, and on the first timed pass with no traffic, so an idle stack holds
+what it held before. The core grows by 616 bytes.
+
+A2000, base and new core alternated three times in one script, 4 x 4 MB each.
+In 6 of the 24 downloads, 3 base and 3 new, about 0.7 s went missing (765 to
+800 KB/s); those are left out here and are not explained yet:
+
+| Core | Downloads | Range | Median |
+|---|---:|---:|---:|
+| 1.0.27 | 9 | 887 to 918 KB/s | 909 KB/s |
+| buffers reused | 9 | 920 to 936 KB/s | 928 KB/s |
+
+About 2 % faster; every run of the new core is above every run of the old one.
+The gate passed 11 of 11. Not measured: the A4000 (in use), the small and the
+IPv6 core (built only).
+
+Not done, and the larger item on this machine: the checksum pass for drivers
+that use the direct-buffer hook. It needs the driver to sum while it reads the
+frame from the card, which means a change in xsurfnet as well.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on

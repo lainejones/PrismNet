@@ -32,6 +32,7 @@ void *pn_mem_malloc(ULONG n);
 void *pn_mem_calloc(ULONG count, ULONG n);
 void  pn_mem_free(void *p);
 void  pn_mem_trim(void);
+extern void (*pn_mem_trim_hook)(void);       /* called first: give back what you keep */
 void  pn_mem_cleanup(void);
 
 #endif

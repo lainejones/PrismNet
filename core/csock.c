@@ -25,6 +25,7 @@
 #include "lwip/priv/tcp_priv.h"
 
 #include "core.h"
+#include "prismnet/sanaif.h"
 
 #define PN_FIONBIO     0x8004667eUL
 #define PN_FIOASYNC    0x8004667dUL
@@ -208,8 +209,11 @@ static struct pbuf *keep_rx(struct pbuf *p)
 {
     struct pbuf *q;
 
-    if (lwip_stats.memp[MEMP_PBUF_POOL]->used + RX_POOL_RESERVE < PBUF_POOL_SIZE ||
-        !pbuf_match_allocsrc(p, PBUF_POOL))
+    if (!pbuf_match_allocsrc(p, PBUF_POOL))
+        return p;
+    if (lwip_stats.memp[MEMP_PBUF_POOL]->used + RX_POOL_RESERVE >= PBUF_POOL_SIZE)
+        sanaif_rx_trim();                /* the spare buffers first */
+    if (lwip_stats.memp[MEMP_PBUF_POOL]->used + RX_POOL_RESERVE < PBUF_POOL_SIZE)
         return p;
     q = pbuf_alloc(PBUF_RAW, p->tot_len, PBUF_RAM);
     if (!q)
@@ -241,7 +245,26 @@ static void rxq_append(struct PnSock *s, struct pbuf *p)
     s->rxq_tail = t;
 }
 
-/* n bytes were taken off the head of rxq (pbuf_free_header already ran) */
+/* pbuf_free_header() for the receive queue: a pbuf that is used up goes
+ * back to the driver's reads without passing through the allocator. */
+static struct pbuf *rxq_free_header(struct pbuf *p, u16_t size)
+{
+    while (size && p) {
+        if (size >= p->len) {
+            struct pbuf *f = p;
+            size = (u16_t)(size - p->len);
+            p = p->next;
+            f->next = NULL;
+            sanaif_rx_recycle(f);
+        } else {
+            pbuf_remove_header(p, size);
+            size = 0;
+        }
+    }
+    return p;
+}
+
+/* n bytes were taken off the head of rxq (rxq_free_header already ran) */
 static void rxq_consumed(struct PnSock *s, u16_t total_before, u16_t n)
 {
     if (s->rxq)
@@ -927,7 +950,7 @@ static BOOL op_recv(struct PnSock *s, struct PnReq *r)
         pbuf_copy_partial(s->rxq, buf + r->progress, n, 0);
         {
             u16_t total = s->rxq->tot_len;
-            s->rxq = pbuf_free_header(s->rxq, n);
+            s->rxq = rxq_free_header(s->rxq, n);
             rxq_consumed(s, total, n);
         }
         if (s->pcb.tcp)

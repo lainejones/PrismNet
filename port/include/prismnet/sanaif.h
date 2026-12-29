@@ -119,6 +119,15 @@ void  sanaif_poll(struct sanaif *s);
 #define SANAIF_TX_STALL_MAX_MS 8000   /* writes that keep completing never trip it */
 BOOL  sanaif_watchdog(struct sanaif *s, u32_t now);
 
+/* Receive buffers kept for the next driver read (sanaif.c). */
+extern UWORD sanaif_rx_spares;
+/* what one of them holds in pnmem.c (a pool pbuf plus its block header) */
+#define SANAIF_RX_SPARE_SIZE \
+    ((LWIP_MEM_ALIGN_SIZE(sizeof(struct pbuf)) + LWIP_MEM_ALIGN_SIZE(PBUF_POOL_BUFSIZE) + 8UL + 7UL) & ~7UL)
+void  sanaif_rx_recycle(struct pbuf *p);    /* in place of pbuf_free() for consumed data */
+void  sanaif_rx_trim(void);                 /* give all of them back */
+void  sanaif_rx_age(void);                  /* timed pass: give them back when idle */
+
 /* Abort all I/O, remove the netif and close the device. */
 void  sanaif_close(struct sanaif *s);
 BOOL  sanaif_requests_lost(struct sanaif *s);   /* after close: memory still in use? */

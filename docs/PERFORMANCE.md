@@ -434,8 +434,18 @@ In 6 of the 24 downloads, 3 base and 3 new, about 0.7 s went missing (765 to
 | buffers reused | 9 | 920 to 936 KB/s | 928 KB/s |
 
 About 2 % faster; every run of the new core is above every run of the old one.
-The gate passed 11 of 11. Not measured: the A4000 (in use), the small and the
-IPv6 core (built only).
+The gate passed 11 of 11.
+
+A4000 (68060, ZZ9000Net) later the same day, same script with 4 x 16 MB, no
+slow downloads:
+
+| Core | Downloads | Range | Median |
+|---|---:|---:|---:|
+| 1.0.27 | 12 | 2288 to 2329 KB/s | 2314 KB/s |
+| buffers reused | 12 | 2344 to 2392 KB/s | 2376 KB/s |
+
+About 2.7 % faster, again every new run above every old one. Not measured: the
+small and the IPv6 core (built only).
 
 Not done, and the larger item on this machine: the checksum pass for drivers
 that use the direct-buffer hook. It needs the driver to sum while it reads the

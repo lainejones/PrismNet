@@ -427,7 +427,11 @@ what it held before. The core grows by 616 bytes.
 
 A2000, base and new core alternated three times in one script, 4 x 4 MB each.
 In 6 of the 24 downloads, 3 base and 3 new, about 0.7 s went missing (765 to
-800 KB/s); those are left out here and are not explained yet:
+800 KB/s); those are left out here. They are not the Amiga's: the test PC's
+network stalls for about half a second once a minute (pings from it to the
+router, the A2000 and the A4000 are all 420 to 640 ms late in the same second),
+and a download that starts in that moment waits for its first packets. Windows
+counts no retransmission in them, xsurfnet no lost frame:
 
 | Core | Downloads | Range | Median |
 |---|---:|---:|---:|

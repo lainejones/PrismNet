@@ -529,6 +529,58 @@ core (the same code, not built here), an X-Surf in another machine, IP
 fragments and packets with IP options beyond what the 4 x 4 MB runs happened
 to carry (those are never marked and take lwIP's check).
 
+## A4000 on ZZ9000 3.0.0-rc3: where the time goes now, and a driver that reads into our buffer (2026-12-29)
+
+Same machine after the card went to firmware and drivers 3.0.0-rc3
+(ZZ9000Net.device 2.6). rc3 itself changed nothing for a download: 2357, 2357
+and 2361 KB/s before, 2377 and 2336 KB/s after (4 x 16 MB, 1.0.27). Neither
+does the card's new bus level (`zorro3_write`): safe, fast and fastest all
+gave 2330 to 2358 KB/s.
+
+`whoran` over 8 s in the middle of a download with the core of `main`
+(receive buffers reused, sum during the copy):
+
+| Share | Where |
+|---:|---|
+| 55 % | the driver's task `ZZ9000NetFramer` |
+| 35 % | of that: the driver reads the frame from the card into its own buffer |
+| 10 % | of that: `pn_copysum`, our hook copies it from there into the packet buffer |
+| 22 % | the core: `tcp_input` 4.5 %, `sanaif_poll` 2.6 %, `ip4_input` 1.2 %, nothing else above 1 % |
+| 14 % | the program: 9 % is the copy into its buffer |
+| 4 % | `PrismD` (PrismRTG's task; 1.5 % on the idle machine) |
+
+So every byte is copied three times, and the core's own work has no item
+left that is worth a round of its own.
+
+**Test: the driver reads straight into our buffer.** ZZ9000Net stages each
+frame in a buffer of its own because a stack's copy hook may read the card
+badly. PrismNet offers SANA-II's direct buffer (`S2_DMACopyToBuff32`), which
+ZZ9000Net does not use. A test build of the rc3 driver (patch in
+`dist/upstream/zz9000net-direct-rx-test.patch`, not sent anywhere) asks for
+that buffer when a frame has one reader that is not raw, reads the packet
+from the card into it in aligned long words, sums it in the same loop and
+hands the sum in through `S2_PN_RxSum`. It grows by 496 bytes.
+
+`make rxsumtest` core on that driver, 2 x 16 MB down and 4 MB up: 24,788 sums
+handed in, every one the same as our own pass, 22,998 good TCP segments, no
+checksum error from lwIP.
+
+Stock and test driver alternated three times in one script, core of `main`,
+4 x 16 MB each (KB/s):
+
+| Driver | Downloads | Median |
+|---|---|---:|
+| rc3 as released | 2387 2364 2377 2248, 2363 2340 2357 2371, 2371 2380 2370 2369 | 2370 |
+| test, direct buffer | 2471 2461 2457 2452, 2444 2453 2467 2450, 2467 2475 2392 1830 | 2455 |
+
+About 3.6 % faster, not the 10 % the removed copy took. The likely reason,
+not measured: the staging buffer is always in the data cache, a packet buffer
+never is, so the cost of writing cold memory moved from our copy into the
+driver's read. The two slow downloads (2248, 1830) look like the test PC's
+network stalls described above. Upload is the same under both (1976 to
+2008 KB/s). Not tested: more than one reader of a frame, raw readers, other
+stacks, anything but downloads and one upload.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on

@@ -19,6 +19,12 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.27** (2026-12-28): The lwIP inside PrismNet is brought up from
+  version 2.2.1 to its current development state, with the fixes its
+  authors made since: stricter length checks on received IPv4, IPv6, ARP
+  and DHCP packets, sequence number checks on a connection that is being
+  set up, a correction for data outside the receive window, and for IPv6
+  the router's options are all read, not only the first.
 - **1.0.26** (2026-12-28): A connection over a link with a small MTU (SLIP,
   PPP, a VPN) could stall for good while sending: when the other side's
   connection request arrived twice, PrismNet took its segment size and sent

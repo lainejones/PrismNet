@@ -1365,7 +1365,7 @@ static BOOL tag_code(struct PnBase *b, ULONG code, BOOL set, ULONG *where)
         return TRUE;
     case SBTC_RELEASESTRPTR_:               /* programs tell stacks apart by this */
         if (set) return FALSE;
-        *where = (ULONG)"PrismNet bsdsocket.library 4.3 (lwIP 2.2.1)";
+        *where = (ULONG)"PrismNet bsdsocket.library 4.3 (lwIP 2.2.2d)";
         return TRUE;
     case 41: case 47: case 53: case 54: /* HAVE_ROUTING_API, _INTERFACE_API, _STATUS_API, _DNS_API */
         if (set) return FALSE;

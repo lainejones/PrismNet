@@ -8,7 +8,7 @@ user manual is in [manual/](manual/README.md).
 
 | Path | What |
 |---|---|
-| `lwip/` | lwIP 2.2.1, unmodified (`src/` only); see `lwip/VERSION` |
+| `lwip/` | lwIP after 2.2.1 (git master af676ca4, `src/` only) with a few local changes; see `lwip/VERSION` |
 | `port/include/lwipopts.h`, `port/include/arch/cc.h` | lwIP configuration for AmigaOS (`PN_SMALL`: the small core) |
 | `port/pnsys.c` | `sys_now()` from the E-clock, wakeup timer, RNG |
 | `port/sanaif.c` | lwIP netif over a SANA-II device (cooked mode, CopyTo/FromBuff hooks), built-in SLIP |

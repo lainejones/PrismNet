@@ -68,5 +68,5 @@ this can be added to `ENV:PrismNet/services`.
 ## The source
 
 PrismNet is written in C for Bebbo's amiga-gcc and builds on Linux or WSL;
-the networking core is lwIP 2.2.1, unmodified. See `README.md` and
+the networking core is lwIP (the development state after 2.2.1, with a few changes). See `README.md` and
 `docs/DEVELOPING.md` in the source for the layout, the build and the tests.

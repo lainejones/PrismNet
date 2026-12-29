@@ -5,7 +5,7 @@ any 68000 or better. PrismNet connects the Amiga to your network and the
 internet through any SANA-II network driver, and provides the same
 `bsdsocket.library` as AmiTCP, Miami and Roadshow, so the network programs
 you already have run unchanged. The networking core is
-[lwIP](https://savannah.nongnu.org/projects/lwip/) 2.2.1.
+[lwIP](https://savannah.nongnu.org/projects/lwip/) (the development state after 2.2.1).
 
 **[Read the manual](docs/manual/README.md)**. It ships in the package as
 `PrismNet.guide`, made from the same pages.
@@ -16,7 +16,7 @@ you already have run unchanged. The networking core is
 
 | | |
 |---|---|
-| **Stack** | TCP, UDP, ICMP and raw sockets (lwIP 2.2.1); AmiTCP 4 `bsdsocket.library`; Roadshow API extensions; `usergroup.library` |
+| **Stack** | TCP, UDP, ICMP and raw sockets (lwIP); AmiTCP 4 `bsdsocket.library`; Roadshow API extensions; `usergroup.library` |
 | **Hardware** | any SANA-II driver: Ethernet, PCMCIA, SCSI (DaynaPORT), A314, serial SLIP/CSLIP/PPP/PLIP; built-in SLIP over `serial.device` |
 | **Addresses** | DHCP or fixed, up to 4 interfaces, default gateway, static routes |
 | **Names** | DNS (3 servers, search domain), `hosts` file; the Amiga answers to its name by NetBIOS and mDNS (`amiga.local`) and gives it to DHCP |

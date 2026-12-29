@@ -325,7 +325,13 @@ diag:
 clean:
 	rm -rf build $(OUT)
 
-.PHONY: update small ipv6 servers all clean core020 diag nettools pktlog nfs nfstool smb cryptotest smbtool
+.PHONY: update small ipv6 servers all clean core020 diag nettools pktlog rxsumtest nfs nfstool smb cryptotest smbtool
+
+# Test core for the receive sum (docs/PERFORMANCE.md): out/rxt/PrismNet compares
+# every sum a driver or the copy hook hands in with its own pass and lets lwIP
+# check every segment as well; PrismNet LOG shows the counts.
+rxsumtest:
+	$(MAKE) OBJ=build/objrxt OUT=out/rxt CFLAGS="$(CFLAGS) -DPN_RXSUM_TEST" out/rxt/PrismNet
 
 # Diagnostic core that logs every frame (PrismNet LOG shows them).
 pktlog:

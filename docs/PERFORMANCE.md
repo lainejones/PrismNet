@@ -358,7 +358,8 @@ pseudo header and, if the result is good, marks the packet
 (`PBUF_FLAG_PN_TCPSUM`); lwIP's `tcp_input` skips its own pass for a marked
 packet. Anything else takes lwIP's check as before: fragments, IP options,
 packets the driver padded or copied in pieces, IPv6, drivers that use the
-direct-buffer hook, and every packet whose sum does not come out right.
+direct-buffer hook (unless they hand in a sum themselves, see 2026-12-29
+below), and every packet whose sum does not come out right.
 
 Real A4000 (68060, ZZ9000Net.device 2.4), `httpbench` 4 x 4 MB, three cores of
 the same source swapped live, two rounds:
@@ -447,9 +448,79 @@ slow downloads:
 About 2.7 % faster, again every new run above every old one. Not measured: the
 small and the IPv6 core (built only).
 
-Not done, and the larger item on this machine: the checksum pass for drivers
-that use the direct-buffer hook. It needs the driver to sum while it reads the
-frame from the card, which means a change in xsurfnet as well.
+The larger item on this machine, the checksum pass for drivers that use the
+direct-buffer hook, is the next section.
+
+## Receive checksum taken by the driver while it reads the card (2026-12-29)
+
+The item left over above. xsurfnet.device reads a frame from the X-Surf
+straight into our packet buffer (`S2_DMACopyToBuff32`), so there is no copy
+of ours to fold the sum into, and `pn_chksum` read every segment again: 14 %
+of the stack's CPU time in a download on the A2000.
+
+The driver now sums the frame in the loop that reads it from the card and
+hands us the result. The interface is a buffer-management tag of our own,
+`S2_PN_RxSum` (port/include/prismnet/sana2defs.h): its function takes the
+request's cookie, the 16-bit one's complement sum of the packet data (the part
+after the Ethernet header) and its length, and the driver calls it after a
+direct-buffer read. `rx_sum` in port/sanaif.c stores the two values where
+`copy_to_buff` stores its own, so `rx_tcpsum` and lwIP are unchanged. A driver
+that does not know the tag ignores it; a stack that does not pass it gets
+xsurfnet's old read loop. xsurfnet.device 1.3 (branch `feature/rxsum` there)
+has the driver's side: `xs_readsum` in dev/readsum.S, one `addx.l` per long
+word read.
+
+**What the sum costs in the read loop.** `xssum` (XSurfNet, tools/) on the
+A2000 (68030 at 50 MHz), with the stack stopped, 2,048 frames of 1,460 bytes
+from the card into fast memory, three rounds within 1 us of each other:
+
+| | per frame |
+|---|---:|
+| read (the 1.2 loop) | 525 us |
+| read and sum in one pass | 533 us |
+| read, then sum the buffer (what the stack did) | 609 us |
+
+So the sum costs 8 us where the separate pass cost 84 us. The same tool read
+every length from 1 to 1,514 bytes: all sums right, nothing written past the
+end of the buffer.
+
+**Download.** Same A2000, `httpbench` 4 x 4 MB from the LAN. Old pair
+(xsurfnet 1.2 with the core of the section above) and new pair (xsurfnet 1.3
+with this core) alternated three times in one script, the driver flushed from
+memory and the stack restarted for each, and the whole script run twice: 24
+downloads each.
+
+| Pair | Median of all 24 | Downloads at full speed | Their range | Their median |
+|---|---:|---:|---:|---:|
+| xsurfnet 1.2, core as above | 917 KB/s | 17 | 900 to 925 KB/s | 918 KB/s |
+| xsurfnet 1.3, sum from the driver | 935 KB/s | 22 | 896 to 948 KB/s | 935 KB/s |
+
+About 2 % faster. The lost time of the section above showed again: 7 of the
+old pair's downloads took 0.7 s longer (790 to 798 KB/s), 2 of the new pair's
+took 0.3 and 0.5 s longer (870 and 841 KB/s). Counting everything, the old
+pair moved its 96 MB at 878 KB/s and the new pair at 923 KB/s. Whether the
+new pair loses that time less often or 48 downloads are too few to tell is
+not known; what the lost time is has still not been looked into.
+
+The gain is less than the 76 us a frame the read loop saves would give (about
+5 % of the 1.55 ms a frame takes). `idlecnt` showed the CPU 98 to 99 % busy
+during the downloads under both pairs, so the processor is the limit; why the
+rest of the saving does not show as speed was not examined.
+
+**The sums agree.** A test core (`make rxsumtest`) compared every sum the
+driver handed in with its own `pn_chksum` pass over the same bytes and marked
+no packet, so that lwIP checked every segment too. Two runs of 4 x 4 MB on the
+A2000: 11,603 and 11,713 sums handed in, every one the same as our own, none
+different; 11,498 and 11,496 of them complete TCP segments that the normal core
+would have marked; no TCP checksum error from lwIP.
+
+The gate passed 11 of 11 with this core (WinUAE, cnet.device: the copy path;
+WinUAE's X-Surf passes 16-bit data byte-swapped, so the driver does not use
+direct buffers there and the new path runs on real hardware only). The core
+grows by 24 bytes, the driver by 532. Not measured: the small and the IPv6
+core (the same code, not built here), an X-Surf in another machine, IP
+fragments and packets with IP options beyond what the 4 x 4 MB runs happened
+to carry (those are never marked and take lwIP's check).
 
 ## Tools
 
@@ -470,6 +541,11 @@ frame from the card, which means a change in xsurfnet as well.
   the core shows up as addresses; NetHarness `DISASM`/`PEEK` tell what they are.
 - `tools/cpbench.c` (built by hand, link with `-lm`): lists the memory areas and times copies of
   packet-sized pieces with `CopyMem`, a longword loop and `MOVE16`.
+- `tools/idlecnt.c` (built by hand): `idlecnt COMMAND` runs the command with a counting
+  loop at priority -20 beside it and prints how much of the time the CPU was busy.
+- `make rxsumtest`: `out/rxt/PrismNet` compares every receive sum handed in by a driver
+  or taken by the copy hook with its own pass and lets lwIP check every segment;
+  `PrismNet LOG` shows the counts.
 - `tools/whoran.c` (built by hand): `whoran SECONDS=n US=1000 TO=file` records which task
   had the CPU and its PC, under any stack.
 - `make diag`: `out/diag/PrismNet` publishes its loop state in a public port

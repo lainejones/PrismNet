@@ -134,8 +134,31 @@ static ULONG copy_to_buff(register APTR to __asm("a0"),
 }
 
 #ifndef PN_NO_RXSUM
-/* TCP over IPv4, whole packet copied in one piece by copy_to_buff: the sum
- * taken during the copy covers the IP header and the TCP segment. A good IP
+/* Driver -> us, after it has filled the buffer dma_to_buff gave it: the sum
+ * of the n bytes it stored, taken while it read them from the card
+ * (S2_PN_RxSum, see sana2defs.h; xsurfnet.device 1.3 calls it). Kept where
+ * copy_to_buff keeps its own, so rx_done() treats both the same. */
+static void rx_sum(register APTR cookie __asm("a0"),
+                   register ULONG sum __asm("d0"),
+                   register ULONG n __asm("d1"))
+{
+    UWORD *m = (UWORD *)((struct pbuf *)cookie)->payload;
+
+    m[0] = (UWORD)sum;
+    m[1] = (UWORD)n;
+}
+
+#ifdef PN_RXSUM_TEST
+/* Test core (make rxsumtest): every sum a driver or copy_to_buff hands us is
+ * compared with our own pass over the packet, and a packet is never marked,
+ * so lwIP checks each one as well. PrismNet LOG shows the counts. */
+ULONG rxt_sums, rxt_same, rxt_diff, rxt_marked;
+unsigned short pn_chksum(const void *dataptr, int len);
+#endif
+
+/* TCP over IPv4, whole packet copied in one piece by copy_to_buff, or summed
+ * by the driver while it read it into our buffer (rx_sum): the sum
+ * covers the IP header and the TCP segment. A good IP
  * header sums to zero (ip4_input checks it and drops the packet if not), so
  * what is left is the segment; add the pseudo header and compare. Only a
  * good result is recorded: anything else goes through lwIP's own check. */
@@ -146,14 +169,29 @@ static void rx_tcpsum(struct pbuf *p, ULONG len)
     const UWORD *w  = (const UWORD *)ip;
     ULONG acc;
 
+#ifdef PN_RXSUM_TEST
+    if (m[1] == len) {
+        UWORD own = pn_chksum(ip, (int)len);
+        rxt_sums++;
+        if (own == m[0] || (own == 0 && m[0] == 0xffff) || (own == 0xffff && m[0] == 0))
+            rxt_same++;
+        else
+            rxt_diff++;
+    }
+#endif
     if (m[1] != len || len < 40 || ip[0] != 0x45 || ip[9] != 6 ||
         w[1] != len || (w[3] & 0x3fff) != 0)
         return;
     acc = (ULONG)m[0] + w[6] + w[7] + w[8] + w[9] + 6 + (len - 20);
     acc = (acc >> 16) + (acc & 0xffff);
     acc = (acc >> 16) + (acc & 0xffff);
+#ifdef PN_RXSUM_TEST
+    if (acc == 0xffff)
+        rxt_marked++;
+#else
     if (acc == 0xffff)
         p->flags |= PBUF_FLAG_PN_TCPSUM;
+#endif
 }
 #endif
 
@@ -197,6 +235,9 @@ static struct TagItem buffer_tags[] = {
     { S2_CopyFromBuff, (ULONG)copy_from_buff },
     { S2_DMACopyToBuff32,   (ULONG)dma_to_buff },
     { S2_DMACopyFromBuff32, (ULONG)dma_from_buff },
+#ifndef PN_NO_RXSUM
+    { S2_PN_RxSum,     (ULONG)rx_sum },
+#endif
     { TAG_DONE,        0 }
 };
 
@@ -298,7 +339,7 @@ static void queue_read(struct sanaif *s, struct sanaif_req *r)
     r->io.ios2_Req.io_Flags   = 0;
     r->io.ios2_PacketType     = s->p2p ? ETHTYPE_IP_ : rx_type(s, r);
     r->io.ios2_Data           = r->p;
-    ((UWORD *)r->p->payload)[1] = 0xffff;   /* no sum from copy_to_buff yet */
+    ((UWORD *)r->p->payload)[1] = 0xffff;   /* no sum from copy_to_buff or rx_sum yet */
     r->busy = TRUE;
     {
         SPROF_T(t0);

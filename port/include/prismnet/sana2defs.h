@@ -57,6 +57,22 @@ struct IOSana2Req {
 #define S2_DMACopyToBuff32  (S2_Dummy + 8)   /* a0 = ios2_Data -> buffer or NULL */
 #define S2_DMACopyFromBuff32 (S2_Dummy + 9)
 
+/* Receive sum: a private extension between PrismNet and drivers that know it
+ * (not part of SANA-II; a driver that does not know the tag ignores it, a
+ * stack that does not pass it gets nothing new). For drivers that fill the
+ * buffer S2_DMACopyToBuff32 gave them and can sum the bytes while they read
+ * them from the hardware, so the stack need not read the packet again for
+ * its TCP checksum.
+ *   ti_Data: void func(a0 = cookie, d0 = sum, d1 = length)
+ * The driver calls it after it has filled the direct buffer of a read that
+ * is not raw and before it replies the request: cookie is the request's
+ * ios2_Data, length the number of bytes it stored (the request's
+ * ios2_DataLength, the packet without its link header), sum their Internet
+ * checksum before the final inversion: the 16-bit one's complement sum of
+ * the data as big-endian words, a last odd byte counting as a high byte.
+ * The call is optional per packet. Context and registers as for the copy
+ * functions: it may run in an interrupt and only stores two words. */
+#define S2_PN_RxSum         (TAG_USER + 0x504E0001)
 /* Commands (CMD_READ / CMD_WRITE are the standard exec ones) */
 #define S2_DEVICEQUERY          (CMD_NONSTD + 0)
 #define S2_GETSTATIONADDRESS    (CMD_NONSTD + 1)

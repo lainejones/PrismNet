@@ -502,9 +502,12 @@ downloads each.
 About 2 % faster. The lost time of the section above showed again: 7 of the
 old pair's downloads took 0.7 s longer (790 to 798 KB/s), 2 of the new pair's
 took 0.3 and 0.5 s longer (870 and 841 KB/s). Counting everything, the old
-pair moved its 96 MB at 878 KB/s and the new pair at 923 KB/s. Whether the
-new pair loses that time less often or 48 downloads are too few to tell is
-not known; what the lost time is has still not been looked into.
+pair moved its 96 MB at 878 KB/s and the new pair at 923 KB/s. That lost
+time is the test PC's network (see the section above), so it says nothing
+about either pair: the medians are the comparison. One thing in these runs
+does not fit that explanation yet: the idle counter below found only 0.12 to
+0.16 s of idle CPU in each of the old pair's rounds, all three of which had
+one download 0.7 s late.
 
 The gain is less than the 76 us a frame the read loop saves would give (about
 5 % of the 1.55 ms a frame takes). `idlecnt` showed the CPU 98 to 99 % busy

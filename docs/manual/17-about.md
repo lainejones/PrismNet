@@ -19,6 +19,12 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.29** (2026-12-30): A network driver may read a packet straight into
+  PrismNet's buffer. If such a driver does not also hand in the checksum,
+  PrismNet now stops offering its buffer to it and the driver copies the
+  packet as before, because PrismNet adds up the checksum during that copy
+  (about 2.5 % faster for such a driver on an Amiga 4000). ZZ9000Net.device
+  2.7 and xsurfnet.device 1.3 hand in the checksum and are not affected.
 - **1.0.28** (2026-12-29): Downloads are a little faster. A receive buffer
   that a program has read is kept and handed to the driver for its next
   packet, without going through the memory allocator (about 2 % on an

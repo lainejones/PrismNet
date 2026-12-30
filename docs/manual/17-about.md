@@ -19,6 +19,14 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.28** (2026-12-29): Downloads are a little faster. A receive buffer
+  that a program has read is kept and handed to the driver for its next
+  packet, without going through the memory allocator (about 2 % on an
+  Amiga 2000 with an X-Surf, about 2.7 % on an Amiga 4000 with a ZZ9000).
+  A driver can hand in the checksum of a packet it has added up while
+  reading it from the card, and PrismNet then skips its own pass over the
+  data: xsurfnet.device 1.3 does (about 2 % more on the Amiga 2000). Other
+  drivers work as before.
 - **1.0.27** (2026-12-28): The lwIP inside PrismNet is brought up from
   version 2.2.1 to its current development state, with the fixes its
   authors made since: stricter length checks on received IPv4, IPv6, ARP

@@ -696,6 +696,10 @@ static void fill_info(struct InfoData *id)
     memset(id, 0, sizeof(*id));
     id->id_DiskState = M.readonly ? ID_WRITE_PROTECTED : ID_VALIDATED;
     id->id_BytesPerBlock = 512;
+    /* Never 0 blocks: Info 38.2 (OS 3.1) divides by the count and stops with
+     * #80000005. Size unknown = two blocks, in use, so nothing looks free
+     * (with one block that Info rounds to 101 %). */
+    id->id_NumBlocks = id->id_NumBlocksUsed = 2;
     if (!M.mounted) {                   /* not connected yet: the volume, empty */
         id->id_DiskType = M.vol ? ID_NFS_DISK : ID_NO_DISK_PRESENT;
         id->id_VolumeNode = MKBADDR(M.vol);
@@ -718,9 +722,11 @@ static void fill_info(struct InfoData *id)
         u32 bpb = 512;
         while (bpb < 0x1000000UL && total / bpb > 0x7fffffffULL)
             bpb <<= 1;
-        id->id_BytesPerBlock = bpb;
-        id->id_NumBlocks     = (LONG)(total / bpb);
-        id->id_NumBlocksUsed = (LONG)((total - free_) / bpb);
+        if (total / bpb) {              /* else the server gave no size: as above */
+            id->id_BytesPerBlock = bpb;
+            id->id_NumBlocks     = (LONG)(total / bpb);
+            id->id_NumBlocksUsed = (LONG)((total - free_) / bpb);
+        }
     }
     id->id_DiskType = ID_NFS_DISK;
     id->id_VolumeNode = MKBADDR(M.vol);

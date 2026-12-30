@@ -556,7 +556,7 @@ left that is worth a round of its own.
 frame in a buffer of its own because a stack's copy hook may read the card
 badly. PrismNet offers SANA-II's direct buffer (`S2_DMACopyToBuff32`), which
 ZZ9000Net does not use. A test build of the rc3 driver (patch in
-`dist/upstream/zz9000net-direct-rx-test.patch`, not sent anywhere) asks for
+`dist/upstream/zz9000net-direct-rx.patch` is the same change on their master with host tests, `zz9000net-direct-rx-proposal.md` the text; not sent anywhere) asks for
 that buffer when a frame has one reader that is not raw, reads the packet
 from the card into it in aligned long words, sums it in the same loop and
 hands the sum in through `S2_PN_RxSum`. It grows by 496 bytes.

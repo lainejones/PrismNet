@@ -643,6 +643,9 @@ static void handle_message(struct PnReq *r)
 #ifdef PN_RXSUM_TEST
         if (r->a[0] == 0) {
             extern ULONG rxt_sums, rxt_same, rxt_diff, rxt_marked;
+            extern ULONG rxt_copy, rxt_direct, rxt_drvsum;
+            core_log("rxsum test: hooks called: copy %lu, direct buffer %lu, driver sum %lu",
+                     (unsigned long)rxt_copy, (unsigned long)rxt_direct, (unsigned long)rxt_drvsum);
             core_log("rxsum test: %lu sums, %lu same, %lu different, %lu good TCP, lwIP errors %lu",
                      (unsigned long)rxt_sums, (unsigned long)rxt_same, (unsigned long)rxt_diff,
                      (unsigned long)rxt_marked, (unsigned long)lwip_stats.tcp.chkerr);

@@ -108,6 +108,20 @@ static void pktlog(const char *dir, const UBYTE *f, ULONG len)
 
 /* ---- buffer-management hooks (called by the driver) ----------------- */
 
+#if defined(PN_RXSUM_TEST) && !defined(PN_NO_RXSUM)
+/* Test core (make rxsumtest): every sum a driver or copy_to_buff hands us is
+ * compared with our own pass over the packet, and a packet is never marked,
+ * so lwIP checks each one as well. The three hooks are counted apart, which
+ * shows how many packets a driver read into our buffer itself. PrismNet LOG
+ * shows the counts. */
+ULONG rxt_sums, rxt_same, rxt_diff, rxt_marked;
+ULONG rxt_copy, rxt_direct, rxt_drvsum;
+unsigned short pn_chksum(const void *dataptr, int len);
+#define RXT_COUNT(c) ((c)++)
+#else
+#define RXT_COUNT(c) ((void)0)
+#endif
+
 /* Driver -> us: received packet data (cooked: no Ethernet header).
  * `to` is the ios2_Data cookie, i.e. the pbuf we queued with the read. */
 static ULONG copy_to_buff(register APTR to __asm("a0"),
@@ -116,6 +130,7 @@ static ULONG copy_to_buff(register APTR to __asm("a0"),
 {
     struct pbuf *p = (struct pbuf *)to;
 
+    RXT_COUNT(rxt_copy);
     if (n > (ULONG)(p->len - LINK_ROOM))
         return FALSE;
 #ifndef PN_NO_RXSUM
@@ -144,17 +159,10 @@ static void rx_sum(register APTR cookie __asm("a0"),
 {
     UWORD *m = (UWORD *)((struct pbuf *)cookie)->payload;
 
+    RXT_COUNT(rxt_drvsum);
     m[0] = (UWORD)sum;
     m[1] = (UWORD)n;
 }
-
-#ifdef PN_RXSUM_TEST
-/* Test core (make rxsumtest): every sum a driver or copy_to_buff hands us is
- * compared with our own pass over the packet, and a packet is never marked,
- * so lwIP checks each one as well. PrismNet LOG shows the counts. */
-ULONG rxt_sums, rxt_same, rxt_diff, rxt_marked;
-unsigned short pn_chksum(const void *dataptr, int len);
-#endif
 
 /* TCP over IPv4, whole packet copied in one piece by copy_to_buff, or summed
  * by the driver while it read it into our buffer (rx_sum): the sum
@@ -214,6 +222,7 @@ static APTR dma_to_buff(register APTR cookie __asm("a0"))
 {
     struct pbuf *p = (struct pbuf *)cookie;
 
+    RXT_COUNT(rxt_direct);
     if (p->len < LINK_ROOM + 1514 || ((ULONG)p->payload + LINK_ROOM) & 3)
         return NULL;
     return (UBYTE *)p->payload + LINK_ROOM;
@@ -235,8 +244,8 @@ static struct TagItem buffer_tags[] = {
     { S2_CopyFromBuff, (ULONG)copy_from_buff },
     { S2_DMACopyToBuff32,   (ULONG)dma_to_buff },
     { S2_DMACopyFromBuff32, (ULONG)dma_from_buff },
-#ifndef PN_NO_RXSUM
-    { S2_PN_RxSum,     (ULONG)rx_sum },
+#if !defined(PN_NO_RXSUM) && !defined(PN_NO_DRVSUM)
+    { S2_PN_RxSum,     (ULONG)rx_sum },    /* PN_NO_DRVSUM: measuring only */
 #endif
     { TAG_DONE,        0 }
 };

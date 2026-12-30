@@ -594,7 +594,30 @@ core of `main`, 4 x 16 MB each (KB/s):
 | master with the change | 2501 2409 2484 2467, 2494 2519 2432 2487, 2495 2487 2485 2505 | 2487 |
 
 About 4.1 % faster; upload the same (1971 to 2032 KB/s). The card ran rc3
-firmware. Not sent anywhere.
+firmware. Sent as BlitterStudio/zz9000-drivers pull request 342.
+
+**After the maintainer's review (2026-12-30).** The driver now sets
+`ios2_DataLength` before it asks for our buffer, and copies without summing
+for a stack that does not pass `S2_PN_RxSum`. `make rxsumtest` counts the
+three hooks apart (`PrismNet LOG`); `-DPN_NO_DRVSUM` builds a core that does
+not offer `S2_PN_RxSum`, for measuring only. On the A4000, 2 x 16 MB down and
+8 MB up: copy hook 0 calls, direct buffer 26,264, driver sum 26,264; 26,221
+sums compared, none different. A counting build of the driver: 26,264 frames
+into our buffer, 0 staged, all 26,264 in the OFFSET2 layout.
+
+Three builds alternated three times, 4 x 16 MB each (KB/s):
+
+| Driver, core | Downloads | Median |
+|---|---|---:|
+| master, `main` | 2387 2367 2358 2366, 2360 2345 2367 2338, 2376 2394 2386 2377 | 2367 |
+| changed, `PN_NO_DRVSUM` (direct buffer only) | 2308 2303 2221 2297, 2315 2303 2301 2292, 2291 2325 2314 2300 | 2302 |
+| changed, `main` (direct buffer and sum) | 2473 2449 2479 2467, 2461 2444 2457 2460, 2454 2441 2320 2487 | 2458 |
+
+The direct buffer without the driver's sum is 2.7 % slower than the stock
+driver: our copy hook sums while it copies, and without it lwIP makes its own
+pass for the TCP checksum. With the sum it is 3.8 % faster. So a driver that
+fills our buffer has to hand in the sum too, or we should not offer it the
+buffer.
 
 ## Tools
 

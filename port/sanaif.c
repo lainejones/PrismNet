@@ -108,6 +108,8 @@ static void pktlog(const char *dir, const UBYTE *f, ULONG len)
 
 /* ---- buffer-management hooks (called by the driver) ----------------- */
 
+void core_log(const char *fmt, ...);
+
 #if defined(PN_RXSUM_TEST) && !defined(PN_NO_RXSUM)
 /* Test core (make rxsumtest): every sum a driver or copy_to_buff hands us is
  * compared with our own pass over the packet, and a packet is never marked,
@@ -121,6 +123,16 @@ unsigned short pn_chksum(const void *dataptr, int len);
 #else
 #define RXT_COUNT(c) ((void)0)
 #endif
+
+/* The word in front of a queued receive buffer says whether the driver may
+ * fill it itself (dma_to_buff). A driver that does, and hands in no sum
+ * (rx_sum), costs us a second pass over every TCP packet that copy_to_buff
+ * would have summed while copying: 2.7 % of the download speed on a
+ * 68060 with ZZ9000Net 2.7. rx_done() sees the first such packet and the
+ * interface stops offering its buffers. */
+#define RXB_OFFER  0x4f46   /* queue_read: the driver may fill it */
+#define RXB_KEEP   0x4b50   /* queue_read: not for this driver */
+#define RXB_TAKEN  0x544b   /* dma_to_buff: the driver has it */
 
 /* Driver -> us: received packet data (cooked: no Ethernet header).
  * `to` is the ios2_Data cookie, i.e. the pbuf we queued with the read. */
@@ -222,9 +234,14 @@ static APTR dma_to_buff(register APTR cookie __asm("a0"))
 {
     struct pbuf *p = (struct pbuf *)cookie;
 
-    RXT_COUNT(rxt_direct);
     if (p->len < LINK_ROOM + 1514 || ((ULONG)p->payload + LINK_ROOM) & 3)
         return NULL;
+#ifndef PN_NO_RXSUM
+    if (*(UWORD *)p->payload == RXB_KEEP)
+        return NULL;
+    *(UWORD *)p->payload = RXB_TAKEN;
+#endif
+    RXT_COUNT(rxt_direct);
     return (UBYTE *)p->payload + LINK_ROOM;
 }
 
@@ -348,6 +365,7 @@ static void queue_read(struct sanaif *s, struct sanaif_req *r)
     r->io.ios2_Req.io_Flags   = 0;
     r->io.ios2_PacketType     = s->p2p ? ETHTYPE_IP_ : rx_type(s, r);
     r->io.ios2_Data           = r->p;
+    ((UWORD *)r->p->payload)[0] = s->rx_keep ? RXB_KEEP : RXB_OFFER;
     ((UWORD *)r->p->payload)[1] = 0xffff;   /* no sum from copy_to_buff or rx_sum yet */
     r->busy = TRUE;
     {
@@ -385,6 +403,11 @@ static void rx_done(struct sanaif *s, struct sanaif_req *r)
     }
 
 #ifndef PN_NO_RXSUM
+    if (((UWORD *)p->payload)[1] == 0xffff && ((UWORD *)p->payload)[0] == RXB_TAKEN &&
+        !s->rx_keep) {                  /* filled by the driver, no sum: see RXB_OFFER */
+        s->rx_keep = TRUE;
+        core_log("%s: no checksum from the driver, direct receive buffer off", s->devname);
+    }
     if (io->ios2_PacketType == ETHTYPE_IP_)
         rx_tcpsum(p, len);
 #endif

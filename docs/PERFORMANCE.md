@@ -619,6 +619,38 @@ pass for the TCP checksum. With the sum it is 3.8 % faster. So a driver that
 fills our buffer has to hand in the sum too, or we should not offer it the
 buffer.
 
+## No direct buffer for a driver that hands in no sum (2026-12-30)
+
+A driver that fills our receive buffer itself (`S2_DMACopyToBuff32`) but does
+not hand in the sum (`S2_PN_RxSum`) takes away the copy hook, which sums while
+it copies, and leaves a second pass over every TCP packet. `rx_done()` now
+notices the first such packet (a mark `dma_to_buff` leaves in front of the
+buffer, and no sum) and the interface stops offering its buffers; the driver
+then calls `S2_CopyToBuff` as before. One log line says so. A driver that does
+hand in the sum is not affected. Standard core 189,272 -> 189,292 bytes.
+
+A4000 (68060, ZZ9000Net 2.7 from BlitterStudio master a133b37, firmware
+3.0.0-rc3), test cores that leave the `S2_PN_RxSum` tag out, so the driver
+cannot hand in a sum:
+
+- Counts, two 16 MB downloads and an 8 MB upload: with the tag, copy hook 0,
+  direct buffer 26,160, driver sum 26,160. Without the tag, copy hook 26,139,
+  direct buffer 27 (the reads already queued when the first packet came back),
+  driver sum 0. 0 different sums and 0 lwIP errors in both.
+- Speed, three rounds of four 16 MB downloads, cores alternated in one script
+  (KB/s):
+
+| | Downloads | Median |
+|---|---|---:|
+| no sum from the driver, before | 2338 2312 2332 2315, 2311 2324 2309 2331, 2296 2328 2313 2321 | 2318 |
+| no sum from the driver, now | 2388 2377 2381 2361, 2375 2376 2364 2388, 2364 2386 2370 2362 | 2376 |
+| standard core (driver sums) | 2494 2506 2491 2518, 2017 2509 2492 2493, 2335 2254 2489 2513 | 2492 |
+
+2.5 % faster for such a driver. The three low figures in the last row are
+from harness commands I sent during those downloads. Uploads 1995 to 2030 KB/s
+in all. Not tested with a real driver of that kind: none is known here, the
+case was made by leaving out the tag.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on

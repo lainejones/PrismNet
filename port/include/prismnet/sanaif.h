@@ -75,6 +75,7 @@ struct sanaif {
     u32_t               tx_progress;      /* sys_now() of the last completed write */
     BOOL                no_s2mcast;       /* driver lacks S2_MULTICAST: use CMD_WRITE */
     BOOL                p2p;              /* point-to-point: bare IP, no ARP, no multicast */
+    BOOL                rx_keep;          /* driver fills our buffers without a sum: stop offering them */
     ULONG               hwtype;           /* Sana2DeviceQuery.HardwareType */
     UWORD               addrbits;         /* station address size in bits */
     struct serslip     *ser;              /* SLIP over serial.device (serslip.c), else NULL */

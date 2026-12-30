@@ -581,6 +581,21 @@ network stalls described above. Upload is the same under both (1976 to
 2008 KB/s). Not tested: more than one reader of a frame, raw readers, other
 stacks, anything but downloads and one upload.
 
+**The same change on their master (2026-12-29, evening).** The driver built
+from the proposal commit (their master 59ce695 plus the change, 10,080 bytes
+against 9,380) ran on the A4000 from RAM:. `make rxsumtest` core, 2 x 16 MB
+down and 8 MB up: 26,213 sums handed in, every one the same, 23,015 good TCP
+segments, no lwIP error. Master and changed build alternated three times,
+core of `main`, 4 x 16 MB each (KB/s):
+
+| Driver | Downloads | Median |
+|---|---|---:|
+| master 59ce695 | 2388 2387 2399 2383, 2405 2397 2387 2406, 2371 2390 2389 2390 | 2389 |
+| master with the change | 2501 2409 2484 2467, 2494 2519 2432 2487, 2495 2487 2485 2505 | 2487 |
+
+About 4.1 % faster; upload the same (1971 to 2032 KB/s). The card ran rc3
+firmware. Not sent anywhere.
+
 ## Tools
 
 - `httpbench ... CALLS=n`: n× `getsockopt(SO_TYPE)` and n× `recv(MSG_DONTWAIT)` on

@@ -116,7 +116,7 @@ smb2-handler 53.9, filesysbox.library 54.6).
 
 ## PrismNet Prefs: a fifth tab, "Shares"
 
-Fits the existing tab system (`tools/tabs.c`, `page_labels[]` in
+Fits the existing tab system (`tools/GadToolsTabs`, `page_labels[]` in
 `tools/prismprefs.c`) and the same frame height as the Interfaces page.
 
 ```

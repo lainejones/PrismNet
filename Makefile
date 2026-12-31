@@ -338,9 +338,16 @@ pktlog:
 	$(MAKE) OBJ=build/objpkt OUT=out/pkt CFLAGS="$(CFLAGS) -DPN_PKTLOG" out/pkt/PrismNet
 
 # GUIs (GadTools; talk to the core directly through port/pnclient.c)
-$(OBJ)/gui/%.o: tools/%.c $(wildcard port/include/prismnet/*.h)
+# their tab row is a submodule, shared with other programs
+TABS = tools/GadToolsTabs/src
+$(TABS)/tabs.c $(TABS)/tabs.h:
+	@echo "$@ is missing. Run: git submodule update --init" >&2; exit 1
+$(OBJ)/gui/%.o: tools/%.c $(TABS)/tabs.h $(wildcard port/include/prismnet/*.h)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPU) -Os -noixemul -Wall -Wno-pointer-sign -Iport/include -c -o $@ $<
+	$(CC) $(CPU) -Os -noixemul -Wall -Wno-pointer-sign -Iport/include -I$(TABS) -c -o $@ $<
+$(OBJ)/gui/tabs.o: $(TABS)/tabs.c $(TABS)/tabs.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPU) -Os -noixemul -Wall -Wno-pointer-sign -c -o $@ $<
 
 $(OBJ)/gui/prismprefs.o: tools/prefsshares_io.c tools/prefsshares_gui.c tools/prefsservices_io.c tools/prefsservices_gui.c
 $(OUT)/PrismMon: $(OBJ)/gui/prismmon.o $(OBJ)/gui/tabs.o $(OBJ)/port/pnclient.o $(STDIO_OBJ)

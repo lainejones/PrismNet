@@ -17,7 +17,7 @@ user manual is in [manual/](manual/README.md).
 | `lib/` | `bsdsocket.library` and `usergroup.library` (per-opener bases), shared 68000 helpers in `support.S` |
 | `port/include/prismnet/pnmsg.h` | message protocol between library and core |
 | `port/pnclient.c` | tools' direct line to the core (STATUS/LOG/NETSTAT) |
-| `tools/prismprefs.c` (+ `prefsshares_*.c`, `prefsservices_*.c`), `tools/prismmon.c`, `tools/tabs.c` | the GUIs (GadTools, hand-drawn tabs); `icons/` their `.info` files |
+| `tools/prismprefs.c` (+ `prefsshares_*.c`, `prefsservices_*.c`), `tools/prismmon.c`, `tools/GadToolsTabs/` | the GUIs (GadTools; the tabs are a submodule); `icons/` their `.info` files |
 | `tools/net/` | ping, traceroute, nslookup, httpbench |
 | `tools/nfs/`, `tools/smb/`, `tools/netfs/` | the NFS and SMB filesystem handlers (shared core in `netfs/`), SMBShares, ShareUnmount |
 | `tools/srv/` | inetd, ftpd, telnetd |
@@ -29,9 +29,11 @@ user manual is in [manual/](manual/README.md).
 
 ## Build
 
-Bebbo amiga-gcc under WSL:
+Bebbo amiga-gcc under WSL. The GUIs' tabs are a submodule, fetched once per
+checkout:
 
 ```
+git submodule update --init
 wsl -e bash -lc 'cd /mnt/c/projects/PrismNet && PATH=/opt/amiga/bin:$PATH make'
 ```
 

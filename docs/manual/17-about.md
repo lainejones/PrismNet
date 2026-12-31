@@ -19,6 +19,11 @@ lwIP, the networking core inside PrismNet, is under the BSD licence: see
 
 ## History
 
+- **1.0.30** (2026-12-30): Fixed: on OS 3.1 the `Info` command without a
+  name stopped with "Program failed (error #80000005)" while a network share
+  was mounted that had not connected yet. The share reported a size of 0
+  blocks until its first use, and that `Info` divides by the size. OS 3.2
+  was not affected.
 - **1.0.29** (2026-12-30): A network driver may read a packet straight into
   PrismNet's buffer. If such a driver does not also hand in the checksum,
   PrismNet now stops offering its buffer to it and the driver copies the

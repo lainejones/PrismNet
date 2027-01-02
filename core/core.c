@@ -1071,7 +1071,7 @@ static void print_status(const struct PnStatus *st)
                (unsigned long)is->tx_bytes, (unsigned long)is->tx_dropped);
     }
     if (st->waiting[0])
-        printf("  waiting  for the driver of %s\n", st->waiting);
+        printf("  not up   %s: driver not ready, starts by itself when it is\n", st->waiting);
     print_ip("  dns      ", st->dns[0], "");
     if (st->dns[1]) print_ip(" ", st->dns[1], "");
     if (st->dns[2]) print_ip(" ", st->dns[2], "");

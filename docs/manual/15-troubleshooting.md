@@ -18,10 +18,13 @@ there.
 
 ## One interface is missing
 
-`PrismNet STATUS` says `waiting for the driver of wifi0 (zzwifi.device)`:
-the driver wasn't ready when PrismNet started. The interface comes up by
-itself when it is. If it never does, check that the program that brings the
-driver runs, and that the Device field in Prefs has the right name.
+`PrismNet STATUS` says `not up wifi0 (zzwifi.device): driver not ready`:
+the driver wasn't there when PrismNet started, for example because the
+adapter is unplugged. Nothing is held up: the other interfaces work, and
+this one comes up by itself when its driver appears. If it never does, check
+that the adapter is connected, that the program that brings the driver runs,
+and that the Device field in Prefs has the right name. Remove the interface
+in Prefs if the adapter is gone for good.
 
 ## No address from DHCP
 
